@@ -1,0 +1,1 @@
+- [Bot crash fixes](bot-crash-fixes.md) — photo path wrong in prod (use `../` not `../../` from dist/), 409 conflict needs retry backoff, always add global uncaughtException handler.

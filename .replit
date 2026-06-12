@@ -1,0 +1,51 @@
+modules = ["nodejs-24", "postgresql-16"]
+
+[deployment]
+router = "application"
+deploymentTarget = "autoscale"
+
+[deployment.postBuild]
+args = ["pnpm", "store", "prune"]
+env = { "CI" = "true" }
+
+[workflows]
+runButton = "Project"
+
+[agent]
+stack = "PNPM_WORKSPACE"
+expertMode = true
+
+[postMerge]
+path = "scripts/post-merge.sh"
+timeoutMs = 20000
+
+[[ports]]
+localPort = 8080
+externalPort = 80
+
+[[ports]]
+localPort = 8081
+externalPort = 8081
+
+[[ports]]
+localPort = 18661
+externalPort = 3000
+
+[userenv]
+
+[userenv.shared]
+VITE_BOT_USERNAME = "Tonstreamreward_bot"
+BOT_TOKEN = "8882429190:AAGEhRx3hB_WzZxNgydYqxQAjbeV172VY8A"
+EXTRA_ADMIN_IDS = "7578254597,6286335815"
+VITE_EXTRA_ADMIN_IDS = "7578254597,6286335815"
+
+[userenv.development]
+ADMIN_TELEGRAM_ID = "7578254597"
+VITE_ADMIN_TELEGRAM_ID = "7578254597"
+
+[userenv.production]
+ADMIN_TELEGRAM_ID = "7516308032"
+VITE_ADMIN_TELEGRAM_ID = "7516308032"
+
+[nix]
+channel = "stable-25_05"
