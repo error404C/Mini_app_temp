@@ -23,5 +23,12 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
-  startBot();
+  // Only start the Telegram bot on the designated primary port (3001).
+  // The secondary artifact server runs on 8080 and must not also poll the bot,
+  // otherwise Telegram returns a 409 Conflict.
+  if (port === 3001) {
+    startBot();
+  } else {
+    logger.info({ port }, "Bot polling skipped on secondary server");
+  }
 });
