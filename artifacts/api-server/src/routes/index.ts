@@ -10,6 +10,7 @@ import referralsRouter from "./referrals";
 import adminRouter from "./admin";
 import channelsRouter from "./channels";
 import giftCodesRouter from "./giftCodes";
+import botPhotoRouter from "./botPhoto";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use(referralsRouter);
 router.use(adminRouter);
 router.use(channelsRouter);
 router.use(giftCodesRouter);
+router.use(botPhotoRouter);
 
 export default router;

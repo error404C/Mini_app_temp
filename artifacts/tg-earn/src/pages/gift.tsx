@@ -3,7 +3,7 @@ import { useTelegram } from "@/lib/telegram";
 import { useCompleteAd } from "@workspace/api-client-react";
 import { getGetMyStatsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Gift, Loader2, Tag, Sparkles } from "lucide-react";
+import { Loader2, Tag, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
@@ -19,6 +19,15 @@ async function showAd(type?: string): Promise<void> {
   if (typeof fn === "function") {
     await fn(type);
   }
+}
+
+function DiamondIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M12 2L2 9l10 13L22 9 12 2zm0 2.8L19.5 9.5 12 19.2 4.5 9.5 12 4.8z" opacity="0.4"/>
+      <path d="M12 2L2 9h20L12 2zM2 9l10 13L22 9H2z"/>
+    </svg>
+  );
 }
 
 export default function GiftPage() {
@@ -56,7 +65,7 @@ export default function GiftPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to redeem");
       toast({
-        title: "🎁 Gift Code Redeemed!",
+        title: "💎 Reward Claimed!",
         description: `ꘜ${data.earned.toFixed(4)} added to your balance.`,
         duration: 4000,
       });
@@ -83,7 +92,7 @@ export default function GiftPage() {
 
       setPendingCode({ code: code.trim(), amount: data.amount });
       toast({
-        title: "Code Valid! 🎁",
+        title: "Code Valid! 💎",
         description: `Watch an ad to claim ꘜ${data.amount.toFixed(4)}`,
         duration: 4000,
       });
@@ -95,7 +104,6 @@ export default function GiftPage() {
         await showAd("rewarded");
         completeAd.mutate({ data: { telegramId: user.id, username: user.username, firstName: user.firstName } });
       } catch {
-        // Ad skipped — still credit
         setTimeout(() => {
           completeAd.mutate({ data: { telegramId: user.id, username: user.username, firstName: user.firstName } });
         }, 1000);
@@ -109,52 +117,70 @@ export default function GiftPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="px-5 pt-10 pb-3 border-b border-border">
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          Gift Codes <Gift className="w-5 h-5 text-primary" />
-        </h1>
-        <p className="text-xs text-muted-foreground mt-0.5">Redeem codes for bonus rewards</p>
+      <div className="relative px-5 pt-10 pb-5 overflow-hidden"
+        style={{ background: "linear-gradient(160deg, hsl(222 28% 10%) 0%, hsl(201 80% 8%) 100%)" }}>
+        <div className="absolute inset-0 pointer-events-none"
+          style={{ background: "radial-gradient(ellipse at 70% 50%, hsl(201 100% 46% / 0.12) 0%, transparent 65%)" }} />
+        <div className="relative flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center"
+            style={{ background: "hsl(201 100% 46% / 0.15)", border: "1px solid hsl(201 100% 46% / 0.3)" }}>
+            <DiamondIcon className="w-5 h-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-black text-white leading-tight">Diamond Codes</h1>
+            <p className="text-xs mt-0.5" style={{ color: "hsl(201 40% 65%)" }}>Redeem codes for bonus rewards</p>
+          </div>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pt-6 pb-8">
-        {/* Hero illustration */}
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-24 h-24 rounded-3xl bg-primary/10 border-2 border-primary/20 flex items-center justify-center mb-4 shadow-[0_0_40px_-10px_hsl(var(--primary))]">
-            <Gift className="w-12 h-12 text-primary" />
+      <div className="flex-1 overflow-y-auto px-4 pt-5 pb-8">
+        {/* Diamond Hero */}
+        <div className="flex flex-col items-center mb-6">
+          <div className="relative mb-4">
+            <div className="absolute inset-0 rounded-3xl blur-2xl"
+              style={{ background: "hsl(201 100% 46% / 0.3)", transform: "scale(1.2)" }} />
+            <div className="relative w-24 h-24 rounded-3xl flex items-center justify-center diamond-float"
+              style={{
+                background: "linear-gradient(135deg, hsl(201 80% 18%), hsl(222 26% 14%))",
+                border: "2px solid hsl(201 100% 46% / 0.4)",
+              }}>
+              <DiamondIcon className="w-14 h-14 text-primary" />
+            </div>
           </div>
-          <div className="text-xl font-bold text-center">Enter Your Code</div>
-          <div className="text-sm text-muted-foreground text-center mt-1">
-            Have a gift code? Enter it below to claim your reward.
+          <div className="text-xl font-black text-foreground text-center">Enter Your Code</div>
+          <div className="text-sm text-muted-foreground text-center mt-1 max-w-[260px]">
+            Have a diamond code? Enter it below to claim your TON reward.
           </div>
         </div>
 
         {/* Code Input */}
-        <div className="bg-card border border-card-border rounded-2xl p-5 shadow-sm space-y-4">
+        <div className="bg-card border border-card-border rounded-2xl p-5 space-y-4">
           <div className="flex items-center gap-2 mb-1">
             <Tag className="w-4 h-4 text-primary" />
-            <span className="font-semibold text-sm">Redeem Code</span>
+            <span className="font-bold text-sm">Redeem Code</span>
           </div>
 
           <Input
-            placeholder="ENTER CODE (e.g. FARM2024)"
+            placeholder="ENTER CODE (e.g. TON2025)"
             value={code}
             onChange={e => setCode(e.target.value.toUpperCase())}
             onKeyDown={e => e.key === "Enter" && handleClaim()}
-            className="bg-background font-mono uppercase text-center text-base tracking-widest h-12"
+            className="bg-background font-mono uppercase text-center text-base tracking-widest h-12 border-border focus:border-primary"
             disabled={isValidating || isWatching}
           />
 
           <Button
             onClick={handleClaim}
             disabled={!code.trim() || isValidating || isWatching || !user?.id}
-            className="w-full h-12 text-base font-bold bg-primary text-primary-foreground shadow-[0_0_20px_-5px_hsl(var(--primary))]"
+            className="w-full h-12 text-base font-bold bg-primary text-primary-foreground"
+            style={{ boxShadow: "0 0 20px -5px hsl(201 100% 46% / 0.6)" }}
           >
             {isValidating ? (
               <><Loader2 className="w-5 h-5 mr-2 animate-spin" /> Validating...</>
             ) : isWatching ? (
               <><Loader2 className="w-5 h-5 mr-2 animate-spin" /> Watching Ad...</>
             ) : (
-              <><Gift className="w-5 h-5 mr-2" /> Claim Reward</>
+              <><DiamondIcon className="w-5 h-5 mr-2" /> Claim Reward</>
             )}
           </Button>
 
@@ -165,15 +191,16 @@ export default function GiftPage() {
         </div>
 
         {/* How it works */}
-        <div className="mt-6 bg-card border border-card-border rounded-2xl p-4 space-y-3">
-          <div className="font-semibold text-sm">How it works</div>
+        <div className="mt-4 bg-card border border-card-border rounded-2xl p-4 space-y-3">
+          <div className="font-bold text-sm">How it works</div>
           {[
-            { step: "1", text: "Enter a valid gift code above" },
+            { step: "1", text: "Enter a valid diamond code above" },
             { step: "2", text: "Watch a short ad to unlock your reward" },
             { step: "3", text: "TON balance is credited instantly" },
           ].map(({ step, text }) => (
             <div key={step} className="flex items-center gap-3">
-              <div className="w-6 h-6 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center text-xs font-bold text-primary shrink-0">
+              <div className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-primary shrink-0"
+                style={{ background: "hsl(201 100% 46% / 0.12)", border: "1px solid hsl(201 100% 46% / 0.3)" }}>
                 {step}
               </div>
               <div className="text-sm text-muted-foreground">{text}</div>

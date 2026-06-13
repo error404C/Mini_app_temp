@@ -30,7 +30,7 @@ type Task = {
 type Category = "all" | "telegram" | "whatsapp" | "others";
 
 const CATEGORIES: { value: Category; label: string; emoji: string }[] = [
-  { value: "all", label: "All", emoji: "📋" },
+  { value: "all", label: "All", emoji: "⚡" },
   { value: "telegram", label: "Telegram", emoji: "✈️" },
   { value: "whatsapp", label: "WhatsApp", emoji: "💬" },
   { value: "others", label: "Others", emoji: "🌐" },
@@ -106,11 +106,7 @@ export default function Tasks() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to submit proof");
 
-      toast({
-        title: "Proof Submitted!",
-        description: "Your submission is under review.",
-        duration: 3000,
-      });
+      toast({ title: "Proof Submitted!", description: "Your submission is under review.", duration: 3000 });
       setProofTask(null);
       setProofImg(null);
       queryClient.invalidateQueries({ queryKey: getGetTasksQueryKey({ telegramId: user.id }) });
@@ -125,25 +121,35 @@ export default function Tasks() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="px-5 pt-10 pb-3 border-b border-border">
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          Tasks <ListTodo className="w-5 h-5 text-primary" />
-        </h1>
-        <p className="text-muted-foreground text-xs mt-0.5">Complete tasks & earn rewards</p>
+      <div className="relative px-5 pt-10 pb-5 overflow-hidden"
+        style={{ background: "linear-gradient(160deg, hsl(222 28% 10%) 0%, hsl(201 80% 8%) 100%)" }}>
+        <div className="absolute inset-0 pointer-events-none"
+          style={{ background: "radial-gradient(ellipse at 70% 50%, hsl(201 100% 46% / 0.1) 0%, transparent 65%)" }} />
+        <div className="relative flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center"
+            style={{ background: "hsl(201 100% 46% / 0.15)", border: "1px solid hsl(201 100% 46% / 0.3)" }}>
+            <ListTodo className="w-5 h-5 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-black text-white leading-tight">Tasks</h1>
+            <p className="text-xs mt-0.5" style={{ color: "hsl(201 40% 65%)" }}>Complete tasks & earn TON</p>
+          </div>
+        </div>
       </div>
 
       {/* Category Tabs */}
-      <div className="flex gap-2 px-4 py-3 overflow-x-auto shrink-0 hide-scrollbar">
+      <div className="flex gap-2 px-4 py-3 overflow-x-auto shrink-0" style={{ scrollbarWidth: "none" }}>
         {CATEGORIES.map((cat) => (
           <button
             key={cat.value}
             onClick={() => setActiveCategory(cat.value)}
             className={cn(
-              "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all border",
+              "flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all border",
               activeCategory === cat.value
-                ? "bg-primary text-primary-foreground border-primary shadow-[0_0_12px_-3px_hsl(var(--primary))]"
+                ? "bg-primary text-primary-foreground border-primary"
                 : "bg-card text-muted-foreground border-border hover:border-primary/30"
             )}
+            style={activeCategory === cat.value ? { boxShadow: "0 0 12px -3px hsl(201 100% 46% / 0.6)" } : undefined}
           >
             <span>{cat.emoji}</span>
             {cat.label}
@@ -188,7 +194,8 @@ export default function Tasks() {
                     <h3 className="font-semibold text-sm leading-tight truncate">{task.title}</h3>
                     <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{task.description}</p>
                   </div>
-                  <div className="font-mono font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md text-xs shrink-0">
+                  <div className="font-mono font-bold text-primary text-xs shrink-0 px-2 py-0.5 rounded-md"
+                    style={{ background: "hsl(201 100% 46% / 0.1)", border: "1px solid hsl(201 100% 46% / 0.15)" }}>
                     +ꘜ{task.reward.toFixed(4)}
                   </div>
                 </div>
@@ -229,19 +236,23 @@ export default function Tasks() {
           })
         )}
 
-        {/* Add Task CTA */}
         {settings?.addTaskUrl && (
           <a
             href={settings.addTaskUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-2 flex items-center gap-3 bg-gradient-to-r from-primary/10 to-primary/5 border border-primary/20 rounded-xl p-3 hover:border-primary/40 transition-colors"
+            className="mt-2 flex items-center gap-3 rounded-xl p-3 transition-colors"
+            style={{
+              background: "hsl(201 100% 46% / 0.06)",
+              border: "1px solid hsl(201 100% 46% / 0.18)"
+            }}
           >
-            <div className="w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+              style={{ background: "hsl(201 100% 46% / 0.12)", border: "1px solid hsl(201 100% 46% / 0.2)" }}>
               <Plus className="w-4 h-4 text-primary" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="font-bold text-xs">Add a Task or Promote Your Link</div>
+              <div className="font-bold text-xs text-foreground">Add a Task or Promote Your Link</div>
               <div className="text-xs text-muted-foreground mt-0.5">Reach thousands of users</div>
             </div>
             <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
