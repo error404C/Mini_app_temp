@@ -44,19 +44,11 @@ function DiamondIcon({ className }: { className?: string }) {
 // ── Splash Screen ─────────────────────────────────────────────────────────────
 function SplashScreen({ onDone }: { onDone: () => void }) {
   const [progress, setProgress] = useState(0);
-  const [fadeOut, setFadeOut] = useState(false);
-  const [botPhoto, setBotPhoto] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
   const doneRef = useRef(false);
 
   useEffect(() => {
-    fetch("/api/bot-photo")
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.url) setBotPhoto(d.url); })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    const duration = 2400;
+    const duration = 2600;
     const interval = 30;
     const steps = duration / interval;
     let step = 0;
@@ -68,91 +60,97 @@ function SplashScreen({ onDone }: { onDone: () => void }) {
         doneRef.current = true;
         clearInterval(timer);
         setTimeout(() => {
-          setFadeOut(true);
-          setTimeout(onDone, 480);
-        }, 200);
+          setDone(true);
+          setTimeout(onDone, 500);
+        }, 300);
       }
     }, interval);
     return () => clearInterval(timer);
   }, [onDone]);
 
-  const radius = 52;
+  const radius = 60;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (progress / 100) * circumference;
 
   return (
     <AnimatePresence>
-      {!fadeOut ? (
+      {!done && (
         <motion.div
           key="splash"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.48 }}
+          transition={{ duration: 0.5 }}
           className="fixed inset-0 z-[9999] flex flex-col items-center justify-center"
-          style={{ background: "linear-gradient(170deg, hsl(222 28% 7%) 0%, hsl(201 60% 6%) 100%)" }}
+          style={{ background: "linear-gradient(170deg, hsl(222 28% 6%) 0%, hsl(214 50% 9%) 100%)" }}
         >
-          {/* Background glow */}
-          <div className="absolute inset-0 pointer-events-none">
-            <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full"
-              style={{ background: "radial-gradient(circle, hsl(201 100% 46% / 0.15) 0%, transparent 70%)" }} />
+          {/* Ambient glow */}
+          <div className="absolute inset-0 pointer-events-none overflow-hidden">
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] rounded-full"
+              style={{ background: "radial-gradient(circle, hsl(201 100% 46% / 0.18) 0%, transparent 65%)" }} />
           </div>
 
-          <div className="relative flex flex-col items-center gap-6">
-            {/* Ring + Photo/Icon */}
-            <div className="relative w-32 h-32 flex items-center justify-center">
-              <svg width="128" height="128" className="absolute inset-0" style={{ transform: "rotate(-90deg)" }}>
-                {/* Track */}
-                <circle
-                  cx="64" cy="64" r={radius}
-                  fill="none"
-                  stroke="hsl(201 100% 46% / 0.12)"
-                  strokeWidth="4"
-                />
-                {/* Progress arc */}
-                <circle
-                  cx="64" cy="64" r={radius}
-                  fill="none"
+          <div className="relative flex flex-col items-center gap-8">
+            {/* Ring + Bot Image */}
+            <div className="relative w-36 h-36 flex items-center justify-center">
+              <svg width="144" height="144" className="absolute inset-0" style={{ transform: "rotate(-90deg)" }}>
+                {/* Track ring */}
+                <circle cx="72" cy="72" r={radius} fill="none"
+                  stroke="hsl(201 100% 46% / 0.12)" strokeWidth="5" />
+                {/* Animated progress arc */}
+                <circle cx="72" cy="72" r={radius} fill="none"
                   stroke="hsl(201, 100%, 46%)"
-                  strokeWidth="4"
+                  strokeWidth="5"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
                   strokeDashoffset={strokeDashoffset}
                   style={{
                     transition: "stroke-dashoffset 0.03s linear",
-                    filter: "drop-shadow(0 0 6px hsl(201 100% 46% / 0.8))"
+                    filter: "drop-shadow(0 0 8px hsl(201 100% 60% / 0.9))"
                   }}
                 />
               </svg>
 
-              {/* Center: bot photo or diamond */}
-              <div className="relative w-20 h-20 rounded-full overflow-hidden flex items-center justify-center"
-                style={{
-                  background: "linear-gradient(135deg, hsl(201 60% 14%), hsl(222 28% 12%))",
-                  border: "2px solid hsl(201 100% 46% / 0.3)",
-                }}>
-                {botPhoto ? (
-                  <img src={botPhoto} alt="Bot" className="w-full h-full object-cover" />
-                ) : (
-                  <DiamondIcon className="w-10 h-10 text-primary diamond-float" />
-                )}
+              {/* Bot profile image */}
+              <div className="w-24 h-24 rounded-full overflow-hidden flex items-center justify-center"
+                style={{ border: "2px solid hsl(201 100% 46% / 0.35)" }}>
+                <img
+                  src="/splash.png"
+                  alt="Ton Famer"
+                  className="w-full h-full object-cover"
+                />
               </div>
             </div>
 
-            {/* App name */}
-            <div className="flex flex-col items-center gap-1">
-              <div className="text-3xl font-black tracking-tight text-white">TON FAMER</div>
-              <div className="text-sm font-medium" style={{ color: "hsl(201 60% 65%)" }}>
+            {/* Title */}
+            <div className="flex flex-col items-center gap-1.5">
+              <div className="text-4xl font-black tracking-tight text-white">TON FAMER</div>
+              <div className="text-sm font-medium tracking-wide"
+                style={{ color: "hsl(201 55% 65%)" }}>
                 Watch · Invite · Earn TON
               </div>
             </div>
 
-            {/* Progress text */}
-            <div className="text-xs font-mono font-bold text-primary opacity-70">
-              {progress}%
+            {/* Loading bar */}
+            <div className="w-48 flex flex-col items-center gap-2">
+              <div className="w-full h-1 rounded-full overflow-hidden"
+                style={{ background: "hsl(201 100% 46% / 0.12)" }}>
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${progress}%`,
+                    background: "hsl(201, 100%, 46%)",
+                    boxShadow: "0 0 8px 1px hsl(201 100% 60% / 0.7)",
+                    transition: "width 0.03s linear"
+                  }}
+                />
+              </div>
+              <span className="text-[11px] font-mono font-bold text-primary opacity-60">
+                {progress < 100 ? "Loading..." : "Ready!"}
+              </span>
             </div>
           </div>
         </motion.div>
-      ) : null}
+      )}
     </AnimatePresence>
   );
 }

@@ -122,81 +122,81 @@ export default function Home() {
   const progressPct = Math.min(100, (todayAds / dailyLimit) * 100);
 
   return (
-    <div className="flex flex-col h-full relative overflow-x-hidden">
+    <div className="flex flex-col relative" style={{ overflowX: "clip" }}>
 
       {/* ── Header ─────────────────────────────────────────────────── */}
-      <div className="relative px-5 pt-10 pb-5 overflow-hidden"
-        style={{ background: "linear-gradient(160deg, hsl(222 28% 10%) 0%, hsl(201 80% 8%) 100%)" }}>
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute -top-16 -right-16 w-52 h-52 rounded-full"
-            style={{ background: "radial-gradient(circle, hsl(201 100% 46% / 0.15) 0%, transparent 70%)" }} />
-          <div className="absolute top-8 -left-8 w-36 h-36 rounded-full"
-            style={{ background: "radial-gradient(circle, hsl(201 100% 46% / 0.08) 0%, transparent 70%)" }} />
+      <div className="relative px-5 pt-12 pb-6"
+        style={{ background: "linear-gradient(180deg, hsl(222 30% 9%) 0%, hsl(220 25% 8%) 100%)" }}>
+        {/* Glow orbs */}
+        <div className="absolute top-0 right-0 w-48 h-48 rounded-full pointer-events-none"
+          style={{ background: "radial-gradient(circle at top right, hsl(201 100% 46% / 0.13) 0%, transparent 65%)" }} />
+        <div className="absolute bottom-0 left-0 w-32 h-32 rounded-full pointer-events-none"
+          style={{ background: "radial-gradient(circle at bottom left, hsl(201 100% 46% / 0.07) 0%, transparent 65%)" }} />
+
+        {/* Brand row */}
+        <div className="flex items-center justify-between mb-4 relative">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center"
+              style={{ background: "hsl(201 100% 46% / 0.2)", border: "1px solid hsl(201 100% 46% / 0.35)" }}>
+              <DiamondIcon className="w-4 h-4 text-primary" />
+            </div>
+            <span className="text-xs font-bold text-primary uppercase tracking-widest">TON FAMER</span>
+          </div>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full"
+            style={{ background: "hsl(201 100% 46% / 0.12)", border: "1px solid hsl(201 100% 46% / 0.25)" }}>
+            <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+            <span className="text-[10px] font-bold text-primary tracking-wide">LIVE</span>
+          </div>
         </div>
-        <div className="relative">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg flex items-center justify-center"
-                style={{ background: "hsl(201 100% 46% / 0.2)", border: "1px solid hsl(201 100% 46% / 0.3)" }}>
-                <DiamondIcon className="w-4 h-4 text-primary" />
-              </div>
-              <span className="text-xs font-bold text-primary uppercase tracking-widest">TON FAMER</span>
-            </div>
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full"
-              style={{ background: "hsl(201 100% 46% / 0.12)", border: "1px solid hsl(201 100% 46% / 0.2)" }}>
-              <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-              <span className="text-[10px] font-semibold text-primary">LIVE</span>
-            </div>
-          </div>
 
-          <div className="text-2xl font-black text-white mb-1">{displayName}</div>
+        {/* Username */}
+        <div className="text-2xl font-black text-white mb-2 relative">{displayName}</div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-xs font-medium" style={{ color: "hsl(201 60% 65%)" }}>Balance</span>
-            {isLoading ? (
-              <div className="h-9 w-32 rounded-lg animate-pulse ml-1" style={{ background: "hsl(220 22% 17%)" }} />
-            ) : (
-              <AnimatePresence mode="popLayout">
-                <motion.span
-                  key={balanceKey}
-                  initial={{ scale: 1.08, color: "hsl(201,100%,70%)" }}
-                  animate={{ scale: 1, color: "hsl(0,0%,100%)" }}
-                  className="text-3xl font-black font-mono tracking-tight ml-1"
-                >
-                  ꘜ{balance}
-                </motion.span>
-              </AnimatePresence>
-            )}
-          </div>
+        {/* Balance */}
+        <div className="flex items-center gap-2 relative">
+          <span className="text-xs font-semibold uppercase tracking-widest"
+            style={{ color: "hsl(201 50% 60%)" }}>Balance</span>
+          {isLoading ? (
+            <div className="h-8 w-32 rounded-lg animate-pulse" style={{ background: "hsl(220 22% 16%)" }} />
+          ) : (
+            <AnimatePresence mode="popLayout">
+              <motion.span
+                key={balanceKey}
+                initial={{ scale: 1.07, color: "hsl(201,100%,72%)" }}
+                animate={{ scale: 1, color: "hsl(0,0%,100%)" }}
+                transition={{ duration: 0.4 }}
+                className="text-3xl font-black font-mono tracking-tight"
+              >
+                ꘜ{balance}
+              </motion.span>
+            </AnimatePresence>
+          )}
         </div>
       </div>
 
       {/* ── Banner Card ─────────────────────────────────────────────── */}
-      <div className="mx-4 mt-4 rounded-2xl overflow-hidden relative border border-border"
-        style={{ background: "linear-gradient(135deg, hsl(201 80% 12%) 0%, hsl(222 26% 12%) 100%)" }}>
+      <div className="mx-4 mt-3 rounded-2xl relative overflow-hidden"
+        style={{
+          background: "linear-gradient(130deg, hsl(201 100% 30%) 0%, hsl(216 90% 20%) 100%)",
+          border: "1.5px solid hsl(201 100% 60% / 0.5)",
+          boxShadow: "0 4px 28px -6px hsl(201 100% 46% / 0.45)"
+        }}>
         <div className="absolute inset-0 pointer-events-none"
-          style={{ background: "radial-gradient(ellipse at 80% 50%, hsl(201 100% 46% / 0.12) 0%, transparent 60%)" }} />
-        <div className="relative p-4 flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl flex items-center justify-center shrink-0"
-            style={{ background: "hsl(201 100% 46% / 0.15)", border: "1px solid hsl(201 100% 46% / 0.3)" }}>
-            <DiamondIcon className="w-8 h-8 text-primary" />
+          style={{ background: "radial-gradient(ellipse at 90% 50%, hsl(201 100% 70% / 0.18) 0%, transparent 60%)" }} />
+        <div className="relative px-4 py-3.5 flex items-center gap-4">
+          <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 border-2"
+            style={{ borderColor: "hsl(201 100% 70% / 0.5)" }}>
+            <img src="/splash.png" alt="Ton Famer" className="w-full h-full object-cover"
+              onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="font-black text-base text-white leading-tight">Ton Famer</div>
-            <div className="text-xs mt-0.5" style={{ color: "hsl(201 40% 65%)" }}>
-              Watch ads · Invite friends · Earn TON
+            <div className="font-black text-[15px] text-white leading-tight tracking-tight">Ton Famer</div>
+            <div className="text-xs mt-0.5 font-medium" style={{ color: "hsl(201 80% 88%)" }}>
+              Watch ads · Invite · Earn TON
             </div>
-            <div className="flex items-center gap-3 mt-2.5">
-              <div className="flex items-center gap-1.5">
-                <Zap className="w-3 h-3 text-primary" />
-                <span className="text-[10px] font-semibold text-primary">Ad Rewards Active</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <DiamondIcon className="w-3 h-3 text-primary" />
-                <span className="text-[10px] font-semibold" style={{ color: "hsl(201 60% 70%)" }}>
-                  {refStats?.totalReferrals ?? 0} referrals
-                </span>
-              </div>
+            <div className="flex items-center gap-1.5 mt-2">
+              <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              <span className="text-[10px] font-bold text-white/90 tracking-wide">REWARDS ACTIVE</span>
             </div>
           </div>
         </div>
