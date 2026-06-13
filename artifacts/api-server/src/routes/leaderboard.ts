@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { usersTable } from "@workspace/db";
-import { desc, eq, and, ne } from "drizzle-orm";
+import { usersTable, referralsTable } from "@workspace/db";
+import { desc, eq, sql } from "drizzle-orm";
 
 const router = Router();
 
@@ -11,25 +11,28 @@ router.get("/leaderboard", async (req, res) => {
   const limit = Math.min(parseInt((req.query.limit as string) || "50", 10), 50);
 
   const topUsers = await db
-    .select()
+    .select({
+      telegramId: usersTable.telegramId,
+      username: usersTable.username,
+      firstName: usersTable.firstName,
+      totalReferrals: sql<number>`cast(count(${referralsTable.id}) as int)`,
+    })
     .from(usersTable)
-    .where(
-      and(
-        eq(usersTable.isBanned, false),
-        ...TEST_IDS.map((id) => ne(usersTable.telegramId, id))
-      )
-    )
-    .orderBy(desc(usersTable.totalEarned))
+    .leftJoin(referralsTable, eq(referralsTable.referrerId, usersTable.id))
+    .where(eq(usersTable.isBanned, false))
+    .groupBy(usersTable.id, usersTable.telegramId, usersTable.username, usersTable.firstName)
+    .orderBy(desc(sql`count(${referralsTable.id})`))
     .limit(limit);
 
+  const filtered = topUsers.filter((u) => !TEST_IDS.includes(u.telegramId));
+
   return res.json(
-    topUsers.map((u, idx) => ({
+    filtered.map((u, idx) => ({
       rank: idx + 1,
       telegramId: u.telegramId,
       username: u.username,
       firstName: u.firstName,
-      totalEarned: parseFloat(u.totalEarned as string),
-      adsWatched: u.adsWatched,
+      totalReferrals: Number(u.totalReferrals),
     }))
   );
 });

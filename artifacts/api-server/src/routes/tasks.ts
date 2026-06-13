@@ -25,7 +25,9 @@ router.get("/tasks", async (req, res) => {
     return res.json(
       allTasks.map((t) => ({
         id: t.id, title: t.title, description: t.description,
-        reward: parseFloat(t.reward as string), url: t.url, isActive: t.isActive,
+        reward: parseFloat(t.reward as string), url: t.url,
+        category: t.category || "telegram",
+        isActive: t.isActive,
         completed: false, submissionStatus: "none", createdAt: t.createdAt.toISOString(),
       }))
     );
@@ -54,7 +56,9 @@ router.get("/tasks", async (req, res) => {
   return res.json(
     allTasks.map((t) => ({
       id: t.id, title: t.title, description: t.description,
-      reward: parseFloat(t.reward as string), url: t.url, isActive: t.isActive,
+      reward: parseFloat(t.reward as string), url: t.url,
+      category: t.category || "telegram",
+      isActive: t.isActive,
       completed: completedIds.has(t.id),
       submissionStatus: completedIds.has(t.id) ? "approved" : (submissionMap.get(t.id)?.status ?? "none"),
       createdAt: t.createdAt.toISOString(),
@@ -66,7 +70,6 @@ router.get("/tasks", async (req, res) => {
 router.post("/tasks/:taskId/submit", async (req, res) => {
   try {
     const taskId = parseInt(req.params.taskId);
-    // telegramId may arrive as number from Telegram's JS SDK — always coerce
     const telegramId = String(req.body?.telegramId ?? "");
     const proofData = req.body?.proofData as string | undefined;
 
@@ -208,12 +211,19 @@ router.post("/admin/tasks", async (req, res) => {
   const { adminTelegramId, title, description, reward, url, isActive } = parsed.data;
   if (!(await isAdmin(adminTelegramId))) return res.status(403).json({ error: "Forbidden" });
 
+  const category = (req.body.category as string) || "telegram";
+
   const [task] = await db
     .insert(tasksTable)
-    .values({ title, description, reward: reward.toString(), url: url || null, isActive: isActive ?? true })
+    .values({ title, description, reward: reward.toString(), url: url || null, category, isActive: isActive ?? true })
     .returning();
 
-  return res.json({ ...task, reward: parseFloat(task.reward as string), createdAt: task.createdAt.toISOString() });
+  return res.json({
+    ...task,
+    reward: parseFloat(task.reward as string),
+    category: task.category,
+    createdAt: task.createdAt.toISOString(),
+  });
 });
 
 router.put("/admin/tasks/:taskId", async (req, res) => {
@@ -223,13 +233,22 @@ router.put("/admin/tasks/:taskId", async (req, res) => {
   const { adminTelegramId, title, description, reward, url, isActive } = parsed.data;
   if (!(await isAdmin(adminTelegramId))) return res.status(403).json({ error: "Forbidden" });
 
+  const category = (req.body.category as string) || undefined;
+  const updateData: any = { title, description, reward: reward.toString(), url: url ?? null, isActive: isActive ?? true };
+  if (category) updateData.category = category;
+
   const [task] = await db
     .update(tasksTable)
-    .set({ title, description, reward: reward.toString(), url: url ?? null, isActive: isActive ?? true })
+    .set(updateData)
     .where(eq(tasksTable.id, taskId))
     .returning();
 
-  return res.json({ ...task, reward: parseFloat(task.reward as string), createdAt: task.createdAt.toISOString() });
+  return res.json({
+    ...task,
+    reward: parseFloat(task.reward as string),
+    category: task.category,
+    createdAt: task.createdAt.toISOString(),
+  });
 });
 
 router.delete("/admin/tasks/:taskId", async (req, res) => {

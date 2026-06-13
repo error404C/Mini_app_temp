@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { Home, History, Wallet, Trophy, ListTodo, ShieldAlert } from "lucide-react";
+import { Home, Gift, Wallet, Users, ListTodo, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTelegram } from "@/lib/telegram";
 
@@ -20,9 +20,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const navItems = [
     { href: "/", icon: Home, label: "Earn" },
     { href: "/tasks", icon: ListTodo, label: "Tasks" },
-    { href: "/history", icon: History, label: "History" },
+    { href: "/gift", icon: Gift, label: "Gift" },
     { href: "/withdraw", icon: Wallet, label: "Withdraw" },
-    { href: "/leaderboard", icon: Trophy, label: "Rank" },
+    { href: "/leaderboard", icon: Users, label: "Refer" },
     ...(isAdmin ? [{ href: "/admin", icon: ShieldAlert, label: "Admin" }] : []),
   ];
 

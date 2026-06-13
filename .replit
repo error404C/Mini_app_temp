@@ -54,7 +54,28 @@ externalPort = 3001
 localPort = 5000
 externalPort = 80
 
+[[ports]]
+localPort = 8080
+externalPort = 8080
+
+[[ports]]
+localPort = 8081
+externalPort = 8081
+
+[[ports]]
+localPort = 18661
+externalPort = 3000
+
 [deployment]
 deploymentTarget = "vm"
 run = ["bash", "-c", "NODE_ENV=production PORT=5000 node --enable-source-maps ./artifacts/api-server/dist/index.mjs"]
 build = ["bash", "-c", "pnpm --filter @workspace/tg-earn run build && pnpm --filter @workspace/api-server run build"]
+
+[userenv]
+
+[userenv.shared]
+ADMIN_TELEGRAM_ID = "7578254597"
+EXTRA_ADMIN_IDS = "6286335815"
+VITE_ADMIN_TELEGRAM_ID = "7578254597"
+VITE_EXTRA_ADMIN_IDS = "6286335815"
+VITE_BOT_USERNAME = "Ton_Famer_Bot"
