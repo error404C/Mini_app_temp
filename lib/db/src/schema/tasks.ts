@@ -9,6 +9,7 @@ export const tasksTable = pgTable("tasks", {
   description: text("description").notNull(),
   reward: numeric("reward", { precision: 10, scale: 4 }).notNull(),
   url: text("url"),
+  category: text("category").notNull().default("telegram"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

@@ -15,8 +15,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   ShieldAlert, Users, TrendingUp, Wallet, ListTodo, Check, X,
   Loader2, Plus, Trash2, Radio, Search, Ban, CircleCheck, DollarSign,
-  MessageSquare, ChevronLeft, UserCircle, ClipboardCheck, CheckCircle2, XCircle,
-  ToggleLeft, ToggleRight, Gift, Unlock, Lock,
+  MessageSquare, ChevronLeft, UserCircle, ClipboardCheck,
+  ToggleLeft, ToggleRight, Gift, Unlock, Trophy, Image, Link2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -51,22 +51,22 @@ export default function Admin() {
   }
 
   return (
-    <div className="flex flex-col h-full p-6 pt-12">
-      <header className="mb-5">
-        <h1 className="text-3xl font-bold tracking-tight text-foreground flex items-center gap-2">
-          Admin Panel <ShieldAlert className="w-6 h-6 text-primary" />
+    <div className="flex flex-col h-full p-5 pt-10">
+      <header className="mb-4">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          Admin Panel <ShieldAlert className="w-5 h-5 text-primary" />
         </h1>
       </header>
 
       <Tabs defaultValue="stats" className="flex-1 flex flex-col min-h-0">
-        <TabsList className="grid grid-cols-5 mb-2 h-auto shrink-0">
+        <TabsList className="grid grid-cols-5 mb-1 h-auto shrink-0">
           <TabsTrigger value="stats"       className="text-[10px] py-2">Stats</TabsTrigger>
           <TabsTrigger value="settings"    className="text-[10px] py-2">Settings</TabsTrigger>
           <TabsTrigger value="payouts"     className="text-[10px] py-2">Payouts</TabsTrigger>
           <TabsTrigger value="tasks"       className="text-[10px] py-2">Tasks</TabsTrigger>
           <TabsTrigger value="users"       className="text-[10px] py-2">Users</TabsTrigger>
         </TabsList>
-        <TabsList className="grid grid-cols-4 mb-4 h-auto shrink-0">
+        <TabsList className="grid grid-cols-4 mb-3 h-auto shrink-0">
           <TabsTrigger value="proofs"      className="text-[10px] py-2">Proofs</TabsTrigger>
           <TabsTrigger value="broadcast"   className="text-[10px] py-2">Broadcast</TabsTrigger>
           <TabsTrigger value="channels"    className="text-[10px] py-2">Channels</TabsTrigger>
@@ -91,10 +91,31 @@ export default function Admin() {
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
 function AdminStatsTab({ adminTelegramId }: { adminTelegramId: string }) {
+  const { toast } = useToast();
+  const [resetting, setResetting] = useState(false);
+
   const { data: stats, isLoading } = useGetAdminStats(
     { adminTelegramId },
     { query: { enabled: !!adminTelegramId, queryKey: getGetAdminStatsQueryKey({ adminTelegramId }), retry: false } }
   );
+
+  const handleLeaderboardReset = async () => {
+    if (!adminTelegramId || resetting) return;
+    setResetting(true);
+    try {
+      const res = await fetch("/api/admin/leaderboard/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ adminTelegramId }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error);
+      toast({ title: "📊 Leaderboard snapshot sent!", description: "Top 30 referrers sent to admin via bot.", duration: 4000 });
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive", duration: 3000 });
+    } finally {
+      setResetting(false);
+    }
+  };
 
   if (isLoading) return <div className="space-y-3">{[1,2,3].map(i => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}</div>;
 
@@ -108,16 +129,40 @@ function AdminStatsTab({ adminTelegramId }: { adminTelegramId: string }) {
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3">
-      {items.map((item, i) => (
-        <div key={i} className="bg-card p-4 rounded-xl border border-border flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <item.icon className="w-4 h-4" />
-            <span className="text-xs font-medium">{item.label}</span>
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        {items.map((item, i) => (
+          <div key={i} className="bg-card p-4 rounded-xl border border-border flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <item.icon className="w-4 h-4" />
+              <span className="text-xs font-medium">{item.label}</span>
+            </div>
+            <div className="text-lg font-bold">{item.value}</div>
           </div>
-          <div className="text-lg font-bold">{item.value}</div>
+        ))}
+      </div>
+
+      {/* Leaderboard Reset */}
+      <div className="bg-card p-4 rounded-xl border border-primary/20 space-y-3">
+        <div className="flex items-center gap-2">
+          <Trophy className="w-4 h-4 text-primary" />
+          <span className="font-semibold text-sm">Leaderboard Reset</span>
         </div>
-      ))}
+        <p className="text-xs text-muted-foreground">
+          Sends the current top 30 referrers as a paginated snapshot to admin via bot.
+          Use this before resetting/announcing winners.
+        </p>
+        <Button
+          className="w-full"
+          onClick={handleLeaderboardReset}
+          disabled={resetting}
+        >
+          {resetting
+            ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Sending snapshot...</>
+            : <><Trophy className="w-4 h-4 mr-2" /> Send Leaderboard Snapshot</>
+          }
+        </Button>
+      </div>
     </div>
   );
 }
@@ -193,7 +238,6 @@ function AdminSettingsTab({ adminTelegramId }: { adminTelegramId: string }) {
 
   return (
     <div className="space-y-5">
-      {/* Earnings */}
       <div className="bg-card p-5 rounded-xl border border-border space-y-4">
         <div className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Earnings</div>
         {[
@@ -208,95 +252,60 @@ function AdminSettingsTab({ adminTelegramId }: { adminTelegramId: string }) {
         ))}
       </div>
 
-      {/* Limits */}
       <div className="bg-card p-5 rounded-xl border border-border space-y-4">
         <div className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Limits</div>
         <div className="space-y-2">
           <Label>Daily Watch Limit</Label>
           <Input type="number" min="1" step="1" value={form.dailyWatchLimit} onChange={e => setForm({ ...form, dailyWatchLimit: e.target.value })} />
-          <p className="text-xs text-muted-foreground">Max ads a user can watch per day to earn.</p>
         </div>
         <div className="space-y-2">
           <Label>Withdrawal Ads Required (per day)</Label>
           <Input type="number" min="0" step="1" value={form.withdrawalAdsRequired} onChange={e => setForm({ ...form, withdrawalAdsRequired: e.target.value })} />
-          <p className="text-xs text-muted-foreground">How many ads today a user must have watched to request a withdrawal.</p>
         </div>
       </div>
 
-      {/* Channel Check Toggle */}
       <div className="bg-card p-5 rounded-xl border border-border space-y-4">
         <div className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Channel Join Check</div>
         <div className="flex items-center justify-between">
           <div>
             <div className="font-medium">Enforce Channel Join</div>
             <div className="text-xs text-muted-foreground mt-0.5">
-              {form.channelCheckEnabled
-                ? "🟢 ON — bot checks if users joined required channels"
-                : "🔴 OFF — users can skip without joining channels"}
+              {form.channelCheckEnabled ? "🟢 ON — verifies membership" : "🔴 OFF — users can skip"}
             </div>
           </div>
           <button type="button" onClick={() => setForm({ ...form, channelCheckEnabled: !form.channelCheckEnabled })} className="text-primary">
-            {form.channelCheckEnabled
-              ? <ToggleRight className="w-10 h-10" />
-              : <ToggleLeft className="w-10 h-10 text-muted-foreground" />}
+            {form.channelCheckEnabled ? <ToggleRight className="w-10 h-10" /> : <ToggleLeft className="w-10 h-10 text-muted-foreground" />}
           </button>
         </div>
       </div>
 
-      {/* Payment Channel */}
-      <div className="bg-card p-5 rounded-xl border border-border space-y-4">
-        <div className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Live Payment Channel</div>
-        <div className="space-y-2">
-          <Label>Payment Channel ID</Label>
-          <Input
-            placeholder="@magnarfiles or -100123456789"
-            value={form.paymentChannelId}
-            onChange={e => setForm({ ...form, paymentChannelId: e.target.value })}
-          />
-          <p className="text-xs text-muted-foreground">
-            When a withdrawal is approved, a notification is posted here. Bot must be admin in this channel.
-          </p>
-        </div>
-      </div>
-
-      {/* Airdrop Ended Toggle */}
       <div className="bg-card p-5 rounded-xl border border-border space-y-4">
         <div className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Airdrop Status</div>
         <div className="flex items-center justify-between">
           <div>
             <div className="font-medium">End Airdrop</div>
             <div className="text-xs text-muted-foreground mt-0.5">
-              {form.airdropEnded
-                ? "🔴 Airdrop ended — users see the ended screen"
-                : "🟢 Airdrop active — mini app is open"}
+              {form.airdropEnded ? "🔴 Airdrop ended — users see ended screen" : "🟢 Airdrop active — mini app is open"}
             </div>
           </div>
           <button type="button" onClick={() => setForm({ ...form, airdropEnded: !form.airdropEnded })} className="text-primary">
-            {form.airdropEnded
-              ? <ToggleRight className="w-10 h-10" />
-              : <ToggleLeft className="w-10 h-10 text-muted-foreground" />}
+            {form.airdropEnded ? <ToggleRight className="w-10 h-10" /> : <ToggleLeft className="w-10 h-10 text-muted-foreground" />}
           </button>
         </div>
         {form.airdropEnded && (
           <div className="space-y-2">
             <Label>Channel Link for Updates</Label>
-            <Input
-              type="url"
-              placeholder="https://t.me/your_channel"
-              value={form.airdropChannel}
-              onChange={e => setForm({ ...form, airdropChannel: e.target.value })}
-            />
+            <Input type="url" placeholder="https://t.me/your_channel" value={form.airdropChannel} onChange={e => setForm({ ...form, airdropChannel: e.target.value })} />
           </div>
         )}
       </div>
 
-      {/* Monetag Script */}
       <div className="bg-card p-5 rounded-xl border border-border space-y-4">
         <div className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Ad Network</div>
         <div className="space-y-2">
           <Label>Monetag Script Tag</Label>
           <Textarea
-            placeholder={"<script src='//libtl.com/sdk.js' data-zone='11083687' data-sdk='show_11083687'></script>"}
+            placeholder={"<script src='//libtl.com/sdk.js' data-zone='11141895' data-sdk='show_11141895'></script>"}
             value={form.monetagScript}
             onChange={e => setForm({ ...form, monetagScript: e.target.value })}
             className="font-mono text-xs bg-background min-h-[80px]"
@@ -304,31 +313,20 @@ function AdminSettingsTab({ adminTelegramId }: { adminTelegramId: string }) {
         </div>
       </div>
 
-      {/* Admin IDs */}
       <div className="bg-card p-5 rounded-xl border border-border space-y-4">
         <div className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Admin Access</div>
         <div className="space-y-2">
           <Label>Extra Admin Telegram IDs</Label>
-          <Input
-            placeholder="123456789, 987654321"
-            value={form.extraAdminIds}
-            onChange={e => setForm({ ...form, extraAdminIds: e.target.value })}
-          />
+          <Input placeholder="123456789, 987654321" value={form.extraAdminIds} onChange={e => setForm({ ...form, extraAdminIds: e.target.value })} />
           <p className="text-xs text-muted-foreground">Comma-separated Telegram user IDs of additional admins.</p>
         </div>
       </div>
 
-      {/* Task Link */}
       <div className="bg-card p-5 rounded-xl border border-border space-y-4">
         <div className="font-semibold text-sm text-muted-foreground uppercase tracking-wider">Tasks</div>
         <div className="space-y-2">
           <Label>Add Task / Promote Link</Label>
-          <Input
-            type="url"
-            placeholder="https://t.me/your_channel"
-            value={form.addTaskUrl}
-            onChange={e => setForm({ ...form, addTaskUrl: e.target.value })}
-          />
+          <Input type="url" placeholder="https://t.me/your_channel" value={form.addTaskUrl} onChange={e => setForm({ ...form, addTaskUrl: e.target.value })} />
         </div>
       </div>
 
@@ -413,11 +411,18 @@ function AdminWithdrawalsTab({ adminTelegramId }: { adminTelegramId: string }) {
 }
 
 // ── Tasks ─────────────────────────────────────────────────────────────────────
+type TaskCategory = "telegram" | "whatsapp" | "others";
+const TASK_CATEGORIES: { value: TaskCategory; label: string }[] = [
+  { value: "telegram", label: "Telegram" },
+  { value: "whatsapp", label: "WhatsApp" },
+  { value: "others", label: "Others" },
+];
+
 function AdminTasksTab({ adminTelegramId }: { adminTelegramId: string }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isOpen, setIsOpen] = useState(false);
-  const [form, setForm] = useState({ title: "", description: "", reward: "0.05", url: "" });
+  const [form, setForm] = useState({ title: "", description: "", reward: "0.05", url: "", category: "telegram" as TaskCategory });
 
   const { data: tasks, isLoading } = useGetTasks(
     { telegramId: adminTelegramId },
@@ -429,7 +434,7 @@ function AdminTasksTab({ adminTelegramId }: { adminTelegramId: string }) {
       onSuccess: () => {
         toast({ title: "Task created", duration: 3000 });
         setIsOpen(false);
-        setForm({ title: "", description: "", reward: "0.05", url: "" });
+        setForm({ title: "", description: "", reward: "0.05", url: "", category: "telegram" });
         queryClient.invalidateQueries({ queryKey: getGetTasksQueryKey({ telegramId: adminTelegramId }) });
       },
     },
@@ -466,10 +471,30 @@ function AdminTasksTab({ adminTelegramId }: { adminTelegramId: string }) {
               <Label>Reward (ꘜ)</Label>
               <Input type="number" step="0.001" value={form.reward} onChange={e => setForm({ ...form, reward: e.target.value })} />
             </div>
+            <div className="space-y-2">
+              <Label>Category</Label>
+              <div className="flex gap-2">
+                {TASK_CATEGORIES.map(cat => (
+                  <button
+                    key={cat.value}
+                    type="button"
+                    onClick={() => setForm({ ...form, category: cat.value })}
+                    className={cn(
+                      "flex-1 py-1.5 rounded-lg text-xs font-semibold border transition-colors",
+                      form.category === cat.value
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-card text-muted-foreground border-border hover:border-primary/40"
+                    )}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <Button
-              onClick={() => createTask.mutate({ data: { adminTelegramId, title: form.title, description: form.description, reward: Number(form.reward), url: form.url || undefined, isActive: true } })}
+              onClick={() => createTask.mutate({ data: { adminTelegramId, title: form.title, description: form.description, reward: Number(form.reward), url: form.url || undefined, isActive: true, category: form.category } as any })}
               disabled={createTask.isPending || !form.title}
             >
               {createTask.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />} Create
@@ -483,8 +508,13 @@ function AdminTasksTab({ adminTelegramId }: { adminTelegramId: string }) {
           {tasks?.map(task => (
             <div key={task.id} className="bg-card p-3 rounded-xl border border-border flex justify-between items-center gap-2">
               <div className="min-w-0 flex-1">
-                <div className="font-bold truncate">{task.title}</div>
-                <div className="text-xs text-primary font-mono">ꘜ{task.reward.toFixed(4)}</div>
+                <div className="font-bold truncate text-sm">{task.title}</div>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <div className="text-xs text-primary font-mono">ꘜ{task.reward.toFixed(4)}</div>
+                  <Badge variant="outline" className="text-[9px] h-4 px-1.5 capitalize">
+                    {(task as any).category || "telegram"}
+                  </Badge>
+                </div>
               </div>
               <Button
                 variant="destructive"
@@ -528,9 +558,7 @@ function AdminProofsTab({ adminTelegramId }: { adminTelegramId: string }) {
       setSubmissions(Array.isArray(data) ? data : []);
     } catch {
       toast({ title: "Error", description: "Failed to load submissions.", variant: "destructive", duration: 3000 });
-    } finally {
-      setIsLoading(false);
-    }
+    } finally { setIsLoading(false); }
   };
 
   React.useEffect(() => { if (adminTelegramId) fetchSubmissions(); }, [adminTelegramId]);
@@ -544,13 +572,11 @@ function AdminProofsTab({ adminTelegramId }: { adminTelegramId: string }) {
         body: JSON.stringify({ adminTelegramId }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
-      toast({ title: "Approved!", description: `ꘜ${sub.task.reward.toFixed(4)} credited to user.`, duration: 3000 });
+      toast({ title: "Approved!", description: `ꘜ${sub.task.reward.toFixed(4)} credited.`, duration: 3000 });
       setSubmissions(s => s.filter(x => x.id !== sub.id));
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive", duration: 3000 });
-    } finally {
-      setProcessingId(null);
-    }
+    } finally { setProcessingId(null); }
   };
 
   const handleReject = async (sub: TaskSubmission) => {
@@ -568,9 +594,7 @@ function AdminProofsTab({ adminTelegramId }: { adminTelegramId: string }) {
       setRejectNote("");
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive", duration: 3000 });
-    } finally {
-      setProcessingId(null);
-    }
+    } finally { setProcessingId(null); }
   };
 
   return (
@@ -622,36 +646,21 @@ function AdminProofsTab({ adminTelegramId }: { adminTelegramId: string }) {
                 >
                   <img src={sub.proofData} alt="Proof screenshot" className="h-full w-full object-cover" />
                 </button>
-                <p className="text-xs text-muted-foreground text-center">Tap image to view full size</p>
 
                 {rejectingId === sub.id && (
-                  <div className="space-y-2">
-                    <Input
-                      placeholder="Reason for rejection (optional)"
-                      value={rejectNote}
-                      onChange={e => setRejectNote(e.target.value)}
-                      className="bg-background"
-                    />
-                  </div>
+                  <Input placeholder="Reason for rejection (optional)" value={rejectNote} onChange={e => setRejectNote(e.target.value)} className="bg-background" />
                 )}
 
                 {rejectingId === sub.id ? (
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" className="flex-1" onClick={() => { setRejectingId(null); setRejectNote(""); }}>
-                      Cancel
-                    </Button>
+                    <Button variant="outline" size="sm" className="flex-1" onClick={() => { setRejectingId(null); setRejectNote(""); }}>Cancel</Button>
                     <Button size="sm" variant="destructive" className="flex-1" onClick={() => handleReject(sub)} disabled={processingId === sub.id}>
-                      {processingId === sub.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <><X className="w-4 h-4 mr-1" /> Confirm Reject</>}
+                      {processingId === sub.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <><X className="w-4 h-4 mr-1" /> Confirm</>}
                     </Button>
                   </div>
                 ) : (
                   <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      className="flex-1 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border-none"
-                      onClick={() => handleApprove(sub)}
-                      disabled={processingId === sub.id}
-                    >
+                    <Button size="sm" className="flex-1 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border-none" onClick={() => handleApprove(sub)} disabled={processingId === sub.id}>
                       {processingId === sub.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Check className="w-4 h-4 mr-1" /> Approve</>}
                     </Button>
                     <Button size="sm" variant="destructive" className="flex-1" onClick={() => setRejectingId(sub.id)}>
@@ -696,9 +705,7 @@ function AdminUsersTab({ adminTelegramId }: { adminTelegramId: string }) {
       setUsers(Array.isArray(data) ? data : []);
     } catch {
       toast({ title: "Error", description: "Failed to load users.", variant: "destructive", duration: 3000 });
-    } finally {
-      setIsLoading(false);
-    }
+    } finally { setIsLoading(false); }
   };
 
   React.useEffect(() => { if (adminTelegramId) fetchUsers(); }, [adminTelegramId]);
@@ -722,9 +729,7 @@ function AdminUsersTab({ adminTelegramId }: { adminTelegramId: string }) {
       if (selectedUser?.id === u.id) setSelectedUser(prev => prev ? { ...prev, isBanned: !prev.isBanned } : null);
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive", duration: 3000 });
-    } finally {
-      setProcessing(false);
-    }
+    } finally { setProcessing(false); }
   };
 
   const handleBalance = async (u: AdminUser) => {
@@ -738,9 +743,7 @@ function AdminUsersTab({ adminTelegramId }: { adminTelegramId: string }) {
       if (selectedUser?.id === u.id) setSelectedUser(prev => prev ? { ...prev, balance: result.newBalance } : null);
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive", duration: 3000 });
-    } finally {
-      setProcessing(false);
-    }
+    } finally { setProcessing(false); }
   };
 
   const handleContact = async (u: AdminUser) => {
@@ -752,9 +755,7 @@ function AdminUsersTab({ adminTelegramId }: { adminTelegramId: string }) {
       setContactMsg("");
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive", duration: 3000 });
-    } finally {
-      setProcessing(false);
-    }
+    } finally { setProcessing(false); }
   };
 
   const handleUnlockWithdrawal = async () => {
@@ -767,14 +768,12 @@ function AdminUsersTab({ adminTelegramId }: { adminTelegramId: string }) {
         body: JSON.stringify({ adminTelegramId, telegramId: unlockTelegramId.trim() }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
-      toast({ title: "✅ Withdrawal Unlocked", description: `User ${unlockTelegramId} can now withdraw without requirements.`, duration: 3000 });
+      toast({ title: "✅ Withdrawal Unlocked", duration: 3000 });
       setUnlockTelegramId("");
       fetchUsers();
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive", duration: 3000 });
-    } finally {
-      setUnlocking(false);
-    }
+    } finally { setUnlocking(false); }
   };
 
   if (selectedUser) {
@@ -847,20 +846,13 @@ function AdminUsersTab({ adminTelegramId }: { adminTelegramId: string }) {
 
   return (
     <div className="space-y-4">
-      {/* Skip withdrawal unlock */}
       <div className="bg-card p-4 rounded-xl border border-primary/20 space-y-3">
         <div className="flex items-center gap-2">
           <Unlock className="w-4 h-4 text-primary" />
           <span className="font-semibold text-sm">Skip Withdrawal Requirements</span>
         </div>
-        <p className="text-xs text-muted-foreground">Enter a user's Telegram ID to bypass referral & ad watch requirements for withdrawal.</p>
         <div className="flex gap-2">
-          <Input
-            placeholder="Telegram User ID"
-            value={unlockTelegramId}
-            onChange={e => setUnlockTelegramId(e.target.value)}
-            className="bg-background font-mono"
-          />
+          <Input placeholder="Telegram User ID" value={unlockTelegramId} onChange={e => setUnlockTelegramId(e.target.value)} className="bg-background font-mono" />
           <Button onClick={handleUnlockWithdrawal} disabled={unlocking || !unlockTelegramId.trim()} size="sm" className="bg-emerald-500 hover:bg-emerald-600 text-white">
             {unlocking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Unlock className="w-4 h-4" />}
           </Button>
@@ -916,10 +908,18 @@ function AdminUsersTab({ adminTelegramId }: { adminTelegramId: string }) {
 
 // ── Broadcast ─────────────────────────────────────────────────────────────────
 interface BroadcastJob { id: string; total: number; sent: number; failed: number; status: "running" | "done"; }
+type ButtonType = "none" | "webapp" | "custom";
+type BroadcastTarget = "users" | "channel";
 
 function AdminBroadcastTab({ adminTelegramId }: { adminTelegramId: string }) {
   const { toast } = useToast();
   const [message, setMessage] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [buttonType, setButtonType] = useState<ButtonType>("none");
+  const [customBtnText, setCustomBtnText] = useState("");
+  const [customBtnUrl, setCustomBtnUrl] = useState("");
+  const [target, setTarget] = useState<BroadcastTarget>("users");
+  const [channelId, setChannelId] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [job, setJob] = useState<BroadcastJob | null>(null);
   const intervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
@@ -945,10 +945,19 @@ function AdminBroadcastTab({ adminTelegramId }: { adminTelegramId: string }) {
     setIsSending(true);
     setJob(null);
     try {
+      const body: Record<string, any> = { adminTelegramId, message: message.trim() };
+      if (photoUrl.trim()) body.photoUrl = photoUrl.trim();
+      if (buttonType === "webapp") body.webAppButton = true;
+      if (buttonType === "custom" && customBtnText.trim() && customBtnUrl.trim()) {
+        body.customButtonText = customBtnText.trim();
+        body.customButtonUrl = customBtnUrl.trim();
+      }
+      if (target === "channel" && channelId.trim()) body.channelId = channelId.trim();
+
       const res = await fetch("/api/admin/broadcast", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ adminTelegramId, message: message.trim() }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to start broadcast");
@@ -963,25 +972,107 @@ function AdminBroadcastTab({ adminTelegramId }: { adminTelegramId: string }) {
   React.useEffect(() => () => clearPoll(), []);
 
   const progress = job && job.total > 0 ? Math.round(((job.sent + job.failed) / job.total) * 100) : 0;
+  const canSend = message.trim() && (target === "users" || (target === "channel" && channelId.trim()));
 
   return (
     <div className="space-y-4">
+      {/* Message */}
       <div className="bg-card p-4 rounded-xl border border-border space-y-3">
         <div className="flex items-center gap-2">
-          <Radio className="w-5 h-5 text-primary" />
-          <span className="font-semibold">Broadcast to All Users</span>
+          <Radio className="w-4 h-4 text-primary" />
+          <span className="font-semibold text-sm">Message</span>
         </div>
         <Textarea
-          placeholder="Write your message (Markdown supported)..."
+          placeholder="Write your message (HTML supported: <b>, <i>, <code>, <a href=...>)..."
           value={message}
           onChange={e => setMessage(e.target.value)}
-          className="bg-background min-h-[120px] text-sm"
+          className="bg-background min-h-[100px] text-sm"
           disabled={isSending}
         />
-        <Button onClick={handleSend} disabled={isSending || !message.trim()} className="w-full">
-          {isSending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Sending...</> : <><Radio className="w-4 h-4 mr-2" /> Send to All</>}
-        </Button>
       </div>
+
+      {/* Photo URL */}
+      <div className="bg-card p-4 rounded-xl border border-border space-y-3">
+        <div className="flex items-center gap-2">
+          <Image className="w-4 h-4 text-primary" />
+          <span className="font-semibold text-sm">Photo (optional)</span>
+        </div>
+        <Input
+          placeholder="https://example.com/image.jpg"
+          value={photoUrl}
+          onChange={e => setPhotoUrl(e.target.value)}
+          className="bg-background text-sm"
+          disabled={isSending}
+        />
+        <p className="text-xs text-muted-foreground">Attach an image URL to send with the message.</p>
+      </div>
+
+      {/* Button */}
+      <div className="bg-card p-4 rounded-xl border border-border space-y-3">
+        <div className="flex items-center gap-2">
+          <Link2 className="w-4 h-4 text-primary" />
+          <span className="font-semibold text-sm">Button (optional)</span>
+        </div>
+        <div className="flex gap-2">
+          {(["none", "webapp", "custom"] as ButtonType[]).map(t => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setButtonType(t)}
+              className={cn(
+                "flex-1 py-1.5 rounded-lg text-xs font-semibold border transition-colors capitalize",
+                buttonType === t ? "bg-primary text-primary-foreground border-primary" : "bg-background text-muted-foreground border-border"
+              )}
+            >
+              {t === "webapp" ? "Open App" : t}
+            </button>
+          ))}
+        </div>
+        {buttonType === "custom" && (
+          <div className="space-y-2">
+            <Input placeholder="Button text" value={customBtnText} onChange={e => setCustomBtnText(e.target.value)} className="bg-background text-sm" />
+            <Input placeholder="https://t.me/your_channel" value={customBtnUrl} onChange={e => setCustomBtnUrl(e.target.value)} className="bg-background text-sm" />
+          </div>
+        )}
+        {buttonType === "webapp" && (
+          <p className="text-xs text-muted-foreground">Adds a «ꘜ Ton Famer» webapp button.</p>
+        )}
+      </div>
+
+      {/* Target */}
+      <div className="bg-card p-4 rounded-xl border border-border space-y-3">
+        <div className="flex items-center gap-2">
+          <Users className="w-4 h-4 text-primary" />
+          <span className="font-semibold text-sm">Target</span>
+        </div>
+        <div className="flex gap-2">
+          {(["users", "channel"] as BroadcastTarget[]).map(t => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTarget(t)}
+              className={cn(
+                "flex-1 py-1.5 rounded-lg text-xs font-semibold border transition-colors capitalize",
+                target === t ? "bg-primary text-primary-foreground border-primary" : "bg-background text-muted-foreground border-border"
+              )}
+            >
+              {t === "users" ? "All Users" : "Channel"}
+            </button>
+          ))}
+        </div>
+        {target === "channel" && (
+          <Input
+            placeholder="@your_channel or -100123456789"
+            value={channelId}
+            onChange={e => setChannelId(e.target.value)}
+            className="bg-background text-sm font-mono"
+          />
+        )}
+      </div>
+
+      <Button onClick={handleSend} disabled={isSending || !canSend} className="w-full">
+        {isSending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Sending...</> : <><Radio className="w-4 h-4 mr-2" /> {target === "channel" ? "Send to Channel" : "Send to All Users"}</>}
+      </Button>
 
       {job && (
         <div className="bg-card p-4 rounded-xl border border-border space-y-3">
@@ -1088,9 +1179,8 @@ function AdminChannelsTab({ adminTelegramId }: { adminTelegramId: string }) {
   return (
     <div className="space-y-4">
       <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 text-sm text-muted-foreground space-y-1">
-        <p><strong className="text-foreground">Membership Check ON</strong> — bot verifies via Telegram API. Bot must be admin in that channel/group.</p>
-        <p><strong className="text-foreground">Membership Check OFF</strong> — channel shown as a link only; no verification.</p>
-        <p className="text-xs mt-1">⚠️ Global channel check can be toggled in Settings tab.</p>
+        <p><strong className="text-foreground">Check ON</strong> — bot verifies membership (bot must be admin in channel).</p>
+        <p><strong className="text-foreground">Check OFF</strong> — shown as link only, no verification.</p>
       </div>
 
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -1138,34 +1228,16 @@ function AdminChannelsTab({ adminTelegramId }: { adminTelegramId: string }) {
                   <div className="font-bold text-sm">{ch.title}</div>
                   <div className="text-xs text-muted-foreground font-mono">{ch.channelId}</div>
                 </div>
-                <Badge
-                  className={cn(
-                    "text-xs",
-                    ch.checkMembership
-                      ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
-                      : "bg-muted text-muted-foreground"
-                  )}
-                >
+                <Badge className={cn("text-xs", ch.checkMembership ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" : "bg-muted text-muted-foreground")}>
                   {ch.checkMembership ? "Check ON" : "Check OFF"}
                 </Badge>
               </div>
               <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="flex-1 text-xs"
-                  onClick={() => handleToggleCheck(ch)}
-                  disabled={togglingId === ch.id}
-                >
+                <Button size="sm" variant="outline" className="flex-1 text-xs" onClick={() => handleToggleCheck(ch)} disabled={togglingId === ch.id}>
                   {togglingId === ch.id ? <Loader2 className="w-3 h-3 animate-spin" /> : (ch.checkMembership ? <ToggleRight className="w-3.5 h-3.5 mr-1" /> : <ToggleLeft className="w-3.5 h-3.5 mr-1" />)}
                   Toggle Check
                 </Button>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  onClick={() => handleDelete(ch.id)}
-                  disabled={deletingId === ch.id}
-                >
+                <Button size="sm" variant="destructive" onClick={() => handleDelete(ch.id)} disabled={deletingId === ch.id}>
                   {deletingId === ch.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                 </Button>
               </div>
@@ -1211,12 +1283,7 @@ function AdminGiftCodesTab({ adminTelegramId }: { adminTelegramId: string }) {
       const res = await fetch("/api/admin/gift-codes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          adminTelegramId,
-          code: form.code.trim(),
-          amount: parseFloat(form.amount),
-          maxUses: parseInt(form.maxUses),
-        }),
+        body: JSON.stringify({ adminTelegramId, code: form.code.trim(), amount: parseFloat(form.amount), maxUses: parseInt(form.maxUses) }),
       });
       if (!res.ok) throw new Error((await res.json()).error);
       toast({ title: "Gift code created ✅", duration: 3000 });
@@ -1259,13 +1326,7 @@ function AdminGiftCodesTab({ adminTelegramId }: { adminTelegramId: string }) {
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label>Code</Label>
-              <Input
-                value={form.code}
-                onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                placeholder="EARN2024"
-                className="font-mono uppercase"
-              />
-              <p className="text-xs text-muted-foreground">Uppercase letters/numbers only. Will be auto-uppercased.</p>
+              <Input value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="FARM2024" className="font-mono uppercase" />
             </div>
             <div className="space-y-2">
               <Label>Amount (ꘜ)</Label>
@@ -1274,7 +1335,6 @@ function AdminGiftCodesTab({ adminTelegramId }: { adminTelegramId: string }) {
             <div className="space-y-2">
               <Label>Max Uses</Label>
               <Input type="number" min="1" value={form.maxUses} onChange={e => setForm({ ...form, maxUses: e.target.value })} />
-              <p className="text-xs text-muted-foreground">How many different users can use this code.</p>
             </div>
           </div>
           <DialogFooter>
@@ -1309,19 +1369,10 @@ function AdminGiftCodesTab({ adminTelegramId }: { adminTelegramId: string }) {
                 </div>
               </div>
               <div className="h-1.5 bg-secondary rounded-full overflow-hidden mb-2">
-                <div
-                  className="h-full bg-primary rounded-full"
-                  style={{ width: `${Math.min(100, (c.usesCount / c.maxUses) * 100)}%` }}
-                />
+                <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(100, (c.usesCount / c.maxUses) * 100)}%` }} />
               </div>
               {c.isActive && (
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  className="w-full"
-                  onClick={() => handleDelete(c.id)}
-                  disabled={deletingId === c.id}
-                >
+                <Button size="sm" variant="destructive" className="w-full" onClick={() => handleDelete(c.id)} disabled={deletingId === c.id}>
                   {deletingId === c.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Trash2 className="w-3.5 h-3.5 mr-1" />}
                   Deactivate
                 </Button>

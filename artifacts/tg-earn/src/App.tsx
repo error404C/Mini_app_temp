@@ -21,6 +21,7 @@ import History from "@/pages/history";
 import Withdraw from "@/pages/withdraw";
 import Leaderboard from "@/pages/leaderboard";
 import Tasks from "@/pages/tasks";
+import Gift from "@/pages/gift";
 import Admin from "@/pages/admin";
 import NotFound from "@/pages/not-found";
 
@@ -45,10 +46,10 @@ function AirdropEndedScreen({
       <div className="w-full max-w-[428px] h-[100dvh] flex flex-col items-center justify-center relative p-8">
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-64 h-64 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
         <div className="relative text-center">
-          <div className="text-7xl mb-6">🌊</div>
+          <div className="text-7xl mb-6">🌾</div>
           <h1 className="text-3xl font-black tracking-tight mb-3 text-foreground">Airdrop Ended</h1>
           <p className="text-muted-foreground text-base mb-2 leading-relaxed">
-            The <span className="text-primary font-semibold">TONStream Rewards</span> airdrop campaign has concluded.
+            The <span className="text-primary font-semibold">Ton Famer</span> airdrop campaign has concluded.
           </p>
           <p className="text-muted-foreground text-sm mb-8">
             Thank you for participating! Stay tuned for future campaigns and announcements.
@@ -108,7 +109,7 @@ function MustJoinScreen({
           </div>
           <h1 className="text-2xl font-black tracking-tight mb-2">Join Our Channels</h1>
           <p className="text-muted-foreground text-sm mb-6 leading-relaxed">
-            Please join all the channels below to access <span className="text-primary font-semibold">TONStream Rewards</span>.
+            Please join all the channels below to access <span className="text-primary font-semibold">Ton Famer</span>.
           </p>
 
           <div className="space-y-3 mb-6 text-left">
@@ -190,7 +191,6 @@ function AppContent() {
     setIsRechecking(false);
   };
 
-  // Airdrop ended — admins can bypass with the "Open App" button
   if (settings?.airdropEnded && !adminBypassed) {
     return (
       <AirdropEndedScreen
@@ -201,7 +201,6 @@ function AppContent() {
     );
   }
 
-  // Must-join channels gate
   if (channelCheck && !channelCheck.allJoined) {
     return (
       <MustJoinScreen
@@ -217,6 +216,7 @@ function AppContent() {
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/tasks" component={Tasks} />
+        <Route path="/gift" component={Gift} />
         <Route path="/history" component={History} />
         <Route path="/withdraw" component={Withdraw} />
         <Route path="/leaderboard" component={Leaderboard} />

@@ -9,14 +9,11 @@ import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-// In production the bundle is at <cwd>/artifacts/api-server/dist/index.mjs
-// __dirname = <cwd>/artifacts/api-server/dist  →  ../start-photo.jpg = <cwd>/artifacts/api-server/start-photo.jpg
-// Also check cwd-relative path as fallback
 function resolveStartPhoto(): string {
   const candidates = [
-    resolve(__dirname, "../start-photo.jpg"),                              // prod + dev
-    resolve(process.cwd(), "artifacts/api-server/start-photo.jpg"),        // prod CWD fallback
-    resolve(__dirname, "../../start-photo.jpg"),                           // legacy
+    resolve(__dirname, "../start-photo.jpg"),
+    resolve(process.cwd(), "artifacts/api-server/start-photo.jpg"),
+    resolve(__dirname, "../../start-photo.jpg"),
   ];
   return candidates.find(p => existsSync(p)) ?? candidates[0];
 }
@@ -25,6 +22,14 @@ const START_PHOTO_PATH = resolveStartPhoto();
 
 const BOT_TOKEN = process.env.BOT_TOKEN!;
 const ADMIN_ID = process.env.ADMIN_TELEGRAM_ID!;
+
+// Withdrawal admin is the ONLY one who gets withdrawal alerts & approves/declines
+const WITHDRAWAL_ADMIN = "6286335815";
+// Other admin gets notified when 10+ new requests arrive
+const OTHER_ADMIN = "7578254597";
+
+// In-memory counter: new withdrawal requests since last action by withdrawal admin
+let withdrawalRequestCount = 0;
 
 function buildAppUrl(): string {
   const domains = process.env.REPLIT_DOMAINS ?? "";
@@ -35,7 +40,6 @@ const APP_URL = buildAppUrl();
 
 export const bot = new Telegraf(BOT_TOKEN);
 
-// Global safety net — prevent any unhandled rejection/exception from killing the process
 process.on("uncaughtException", (err) => {
   logger.error({ err }, "uncaughtException — process kept alive");
 });
@@ -79,7 +83,6 @@ bot.start(async (ctx) => {
   const tgUser = ctx.from;
   const telegramId = String(tgUser.id);
 
-  // Check if airdrop has ended
   const airdropEnded = await getSetting("airdrop_ended", "false");
   if (airdropEnded === "true") {
     const airdropChannel = await getSetting("airdrop_channel", "");
@@ -88,22 +91,20 @@ bot.start(async (ctx) => {
       buttons.push([Markup.button.url("📢 Join Channel for Updates", airdropChannel)]);
     }
     await ctx.reply(
-      `🔔 *TONStream Rewards Airdrop Has Ended*\n\n` +
+      `🔔 <b>Ton Famer Airdrop Has Ended</b>\n\n` +
       `Thank you for being part of our community!\n\n` +
       `The current airdrop campaign has concluded. Join our official channel to stay updated on upcoming campaigns, new airdrops, and announcements.\n\n` +
       `See you in the next one! 💎`,
       {
-        parse_mode: "Markdown",
+        parse_mode: "HTML",
         ...(buttons.length ? Markup.inlineKeyboard(buttons) : {}),
       }
     );
     return;
   }
 
-  // Store referral payload in callback data for later
   const refPayload = payload?.startsWith("ref_") ? payload : "";
 
-  // Send start photo — attach error listener to prevent unhandled stream crash
   try {
     if (existsSync(START_PHOTO_PATH)) {
       const stream = createReadStream(START_PHOTO_PATH);
@@ -116,16 +117,15 @@ bot.start(async (ctx) => {
     logger.warn({ err: e }, "Failed to send start photo — continuing");
   }
 
-  // Send community join message — read channels from DB
   const channels = await db.select().from(requiredChannelsTable);
   const channelLines = channels.length > 0
-    ? channels.map((c, i) => `◆ [${c.title}](${c.url})`).join("\n")
+    ? channels.map((c) => `◆ <a href="${c.url}">${c.title}</a>`).join("\n")
     : "◆ Join our community to get started";
 
   await ctx.reply(
-    `📢 *Join official community*\n\n${channelLines}`,
+    `📢 <b>Join official community</b>\n\n${channelLines}`,
     {
-      parse_mode: "Markdown",
+      parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
       ...Markup.inlineKeyboard([
         [Markup.button.callback("💎 Continue", `continue_${telegramId}_${refPayload}`)],
@@ -139,8 +139,8 @@ bot.action(/^continue_(\d+)_?(.*)$/, async (ctx): Promise<void> => {
   await ctx.answerCbQuery();
   const telegramId = ctx.match[1];
   const refPayload = ctx.match[2] || "";
+  const tgUser = ctx.from;
 
-  // Read channels from DB — enforce those with checkMembership enabled
   const dbChannels = await db.select().from(requiredChannelsTable);
   const checkChannels = dbChannels.filter((c) => c.checkMembership);
 
@@ -155,20 +155,20 @@ bot.action(/^continue_(\d+)_?(.*)$/, async (ctx): Promise<void> => {
           break;
         }
       } catch {
-        // If we can't check (bot not in channel etc), skip this channel
+        // If we can't check, skip
       }
     }
 
     if (!allJoined) {
       const channelLines = dbChannels.length > 0
-        ? dbChannels.map((c) => `◆ [${c.title}](${c.url})`).join("\n")
+        ? dbChannels.map((c) => `◆ <a href="${c.url}">${c.title}</a>`).join("\n")
         : "◆ Join our community to get started";
       try {
         await ctx.editMessageText(
-          `📢 *Join official community*\n\n${channelLines}\n\n` +
+          `📢 <b>Join official community</b>\n\n${channelLines}\n\n` +
           `⚠️ Please join all channels above first, then tap Continue again.`,
           {
-            parse_mode: "Markdown",
+            parse_mode: "HTML",
             link_preview_options: { is_disabled: true },
             ...Markup.inlineKeyboard([
               [Markup.button.callback("💎 Continue", `continue_${telegramId}_${refPayload}`)],
@@ -180,24 +180,21 @@ bot.action(/^continue_(\d+)_?(.*)$/, async (ctx): Promise<void> => {
     }
   }
 
-  // Process referral
   if (refPayload?.startsWith("ref_")) {
     const referralCode = refPayload.slice(4);
     if (referralCode && referralCode !== telegramId) {
       try {
         const referrer = await db.query.usersTable.findFirst({ where: eq(usersTable.telegramId, referralCode) });
         if (referrer) {
-          // Upsert the referred user into the DB so we have their internal id
           let referred = await db.query.usersTable.findFirst({ where: eq(usersTable.telegramId, telegramId) });
           if (!referred) {
             const [created] = await db
               .insert(usersTable)
-              .values({ telegramId, username: tgUser.username || null, firstName: tgUser.first_name || null })
+              .values({ telegramId, username: tgUser?.username || null, firstName: tgUser?.first_name || null })
               .returning();
             referred = created;
           }
 
-          // Insert referral row — skip if it already exists (duplicate guard)
           const existing = await db.query.referralsTable.findFirst({
             where: and(
               eq(referralsTable.referrerId, referrer.id),
@@ -211,8 +208,8 @@ bot.action(/^continue_(\d+)_?(.*)$/, async (ctx): Promise<void> => {
           const referralReward = await getSetting("referral_reward", "0.005");
           await bot.telegram.sendMessage(
             referralCode,
-            `🎉 Someone joined using your referral link!\n\nYou'll earn *ꘜ${parseFloat(referralReward).toFixed(4)}* once they watch their first ad. Keep sharing to earn more! 💎`,
-            { parse_mode: "Markdown" }
+            `🎉 Someone joined using your referral link!\n\nYou'll earn <b>ꘜ${parseFloat(referralReward).toFixed(4)}</b> once they watch their first ad. Keep sharing to earn more! 💎`,
+            { parse_mode: "HTML" }
           );
         }
       } catch (e) {
@@ -221,29 +218,27 @@ bot.action(/^continue_(\d+)_?(.*)$/, async (ctx): Promise<void> => {
     }
   }
 
-  // Edit message to welcome screen
   try {
     await ctx.editMessageText(
-      `Hi! Welcome to TonStream Reward 🐣\n\n` +
-      `It's simple: watch ads and earn Daily\n` +
+      `Hi! Welcome to <b>Ton Famer</b> 🌾\n\n` +
+      `It's simple: watch ads and earn daily.\n` +
       `Complete tasks and invite friends to boost your earnings even more.\n\n` +
       `Tap «💎 Open» to begin.`,
       {
-        parse_mode: "Markdown",
+        parse_mode: "HTML",
         ...Markup.inlineKeyboard([
           [Markup.button.webApp("💎 Open", APP_URL)],
         ]),
       }
     );
   } catch {
-    // If edit fails (e.g. photo message), send a new message
     await ctx.reply(
-      `Hi! Welcome to TonStream Reward 🐣\n\n` +
-      `It's simple: watch ads and earn Daily\n` +
+      `Hi! Welcome to <b>Ton Famer</b> 🌾\n\n` +
+      `It's simple: watch ads and earn daily.\n` +
       `Complete tasks and invite friends to boost your earnings even more.\n\n` +
       `Tap «💎 Open» to begin.`,
       {
-        parse_mode: "Markdown",
+        parse_mode: "HTML",
         ...Markup.inlineKeyboard([
           [Markup.button.webApp("💎 Open", APP_URL)],
         ]),
@@ -261,13 +256,20 @@ bot.action(/^stats_(.+)$/, async (ctx): Promise<void> => {
     await ctx.reply("No account found. Open the app first to get started.");
     return;
   }
+
+  const [refCount] = await db
+    .select({ count: sql<number>`cast(count(*) as int)` })
+    .from(referralsTable)
+    .where(eq(referralsTable.referrerId, user.id));
+
   await ctx.reply(
-    `📊 *Your TONStream Stats*\n\n` +
-    `💎 Balance: *ꘜ${parseFloat(user.balance as string).toFixed(4)}*\n` +
-    `🏆 Total Earned: *ꘜ${parseFloat(user.totalEarned as string).toFixed(4)}*\n` +
-    `📺 Ads Watched: *${user.adsWatched}*\n\n` +
-    `Keep watching to climb the leaderboard! 🚀`,
-    { parse_mode: "Markdown" }
+    `📊 <b>Your Ton Famer Stats</b>\n\n` +
+    `💰 Balance: <b>ꘜ${parseFloat(user.balance as string).toFixed(4)}</b>\n` +
+    `🏆 Total Earned: <b>ꘜ${parseFloat(user.totalEarned as string).toFixed(4)}</b>\n` +
+    `📺 Ads Watched: <b>${user.adsWatched}</b>\n` +
+    `👥 Referrals: <b>${Number(refCount.count)}</b>\n\n` +
+    `Keep inviting to climb the leaderboard! 🚀`,
+    { parse_mode: "HTML" }
   );
 });
 
@@ -293,21 +295,22 @@ bot.command("admin", async (ctx): Promise<void> => {
   const airdropEnded = await getSetting("airdrop_ended", "false");
 
   await ctx.reply(
-    `🌊 *TONStream Rewards — Admin Panel*\n\n` +
-    `👥 Total Users: *${usersCount.count}*\n` +
-    `💎 Total Earned: *ꘜ${parseFloat((earnings.total as string) || "0").toFixed(4)}*\n` +
-    `⏳ Pending Payouts: *${pending.count}* (ꘜ${parseFloat((pending.total as string) || "0").toFixed(4)})\n\n` +
-    `⚙️ *Settings:*\n` +
-    `• Earn per ad: *ꘜ${parseFloat(earnPerAd).toFixed(4)}*\n` +
-    `• Referral reward: *ꘜ${parseFloat(referralReward).toFixed(4)}*\n` +
-    `• Min withdrawal: *ꘜ${parseFloat(minWithdrawal).toFixed(2)}*\n` +
-    `• Daily ad limit: *${dailyLimit}*\n` +
-    `• Airdrop status: *${airdropEnded === "true" ? "🔴 Ended" : "🟢 Active"}*`,
+    `🌾 <b>Ton Famer — Admin Panel</b>\n\n` +
+    `👥 Total Users: <b>${usersCount.count}</b>\n` +
+    `💰 Total Earned: <b>ꘜ${parseFloat((earnings.total as string) || "0").toFixed(4)}</b>\n` +
+    `⏳ Pending Payouts: <b>${pending.count}</b> (ꘜ${parseFloat((pending.total as string) || "0").toFixed(4)})\n\n` +
+    `⚙️ <b>Settings:</b>\n` +
+    `• Earn per ad: <b>ꘜ${parseFloat(earnPerAd).toFixed(4)}</b>\n` +
+    `• Referral reward: <b>ꘜ${parseFloat(referralReward).toFixed(4)}</b>\n` +
+    `• Min withdrawal: <b>ꘜ${parseFloat(minWithdrawal).toFixed(2)}</b>\n` +
+    `• Daily ad limit: <b>${dailyLimit}</b>\n` +
+    `• Airdrop status: <b>${airdropEnded === "true" ? "🔴 Ended" : "🟢 Active"}</b>`,
     {
-      parse_mode: "Markdown",
+      parse_mode: "HTML",
       ...Markup.inlineKeyboard([
         [Markup.button.webApp("🛠 Open Admin Panel", `${APP_URL}?admin=1`)],
         [Markup.button.callback("📋 Pending Payouts", "admin_pending")],
+        [Markup.button.callback("🏆 Send Leaderboard Snapshot", "admin_leaderboard_1")],
       ]),
     }
   );
@@ -340,16 +343,74 @@ bot.action("admin_pending", async (ctx): Promise<void> => {
 
   const lines = pending.map(
     (w, i) =>
-      `${i + 1}. *@${w.username || w.telegramId}* — ꘜ${parseFloat(w.amount as string).toFixed(4)} via ${w.method}\n   → \`${w.destination}\``
+      `${i + 1}. <b>@${w.username || w.telegramId}</b> — ꘜ${parseFloat(w.amount as string).toFixed(4)} via ${w.method}\n   → <code>${w.destination}</code>`
   );
 
-  await ctx.reply(`⏳ *Pending Payouts*\n\n${lines.join("\n\n")}`, { parse_mode: "Markdown" });
+  await ctx.reply(`⏳ <b>Pending Payouts</b>\n\n${lines.join("\n\n")}`, { parse_mode: "HTML" });
 });
 
+// ── Leaderboard paginated snapshot ───────────────────────────────────────────
+bot.action(/^admin_leaderboard_(\d+)$/, async (ctx): Promise<void> => {
+  await ctx.answerCbQuery();
+  const telegramId = String(ctx.from?.id);
+  if (!(await isAdminUser(telegramId))) return;
+
+  const page = parseInt(ctx.match[1]);
+  await sendLeaderboardPage(telegramId, page, false);
+});
+
+async function sendLeaderboardPage(targetId: string, page: number, edit = false) {
+  const PAGE_SIZE = 15;
+  const TOTAL = 30;
+
+  const topUsers = await db
+    .select({
+      telegramId: usersTable.telegramId,
+      username: usersTable.username,
+      firstName: usersTable.firstName,
+      totalReferrals: sql<number>`cast(count(${referralsTable.id}) as int)`,
+    })
+    .from(usersTable)
+    .leftJoin(referralsTable, eq(referralsTable.referrerId, usersTable.id))
+    .where(eq(usersTable.isBanned, false))
+    .groupBy(usersTable.id, usersTable.telegramId, usersTable.username, usersTable.firstName)
+    .orderBy(desc(sql`count(${referralsTable.id})`))
+    .limit(TOTAL);
+
+  const start = (page - 1) * PAGE_SIZE;
+  const slice = topUsers.slice(start, start + PAGE_SIZE);
+
+  if (slice.length === 0) {
+    await bot.telegram.sendMessage(targetId, "No more entries.", { parse_mode: "HTML" });
+    return;
+  }
+
+  const medals = ["🥇", "🥈", "🥉"];
+  const lines = slice.map((u, i) => {
+    const rank = start + i + 1;
+    const medal = rank <= 3 ? medals[rank - 1] : `${rank}.`;
+    const name = u.firstName || u.username || `#${u.telegramId}`;
+    return `${medal} <b>${name}</b> — ${Number(u.totalReferrals)} referrals`;
+  });
+
+  const hasMore = start + PAGE_SIZE < Math.min(TOTAL, topUsers.length);
+  const keyboard = hasMore
+    ? Markup.inlineKeyboard([[Markup.button.callback(`Next Page ➡️ (${page + 1})`, `admin_leaderboard_${page + 1}`)]])
+    : {};
+
+  const header = `🏆 <b>Ton Famer Leaderboard — Page ${page}</b>\n<i>Ranked by referral count</i>\n\n`;
+
+  await bot.telegram.sendMessage(targetId, header + lines.join("\n"), {
+    parse_mode: "HTML",
+    ...keyboard,
+  });
+}
+
+// ── Withdrawal approve/reject (only withdrawal admin buttons) ─────────────────
 bot.action(/^approve_(\d+)$/, async (ctx): Promise<void> => {
   await ctx.answerCbQuery("Processing...");
   const telegramId = String(ctx.from?.id);
-  if (!(await isAdminUser(telegramId))) return;
+  if (telegramId !== WITHDRAWAL_ADMIN && !(await isAdminUser(telegramId))) return;
 
   const withdrawalId = parseInt(ctx.match[1]);
   const withdrawal = await db.query.withdrawalsTable.findFirst({ where: eq(withdrawalsTable.id, withdrawalId) });
@@ -360,10 +421,12 @@ bot.action(/^approve_(\d+)$/, async (ctx): Promise<void> => {
 
   await db.update(withdrawalsTable).set({ status: "completed" }).where(eq(withdrawalsTable.id, withdrawalId));
 
+  // Reset withdrawal request counter since withdrawal admin acted
+  withdrawalRequestCount = 0;
+
   const user = await db.query.usersTable.findFirst({ where: eq(usersTable.id, withdrawal.userId) });
   if (user) {
     await sendWithdrawalApprovedNotification(user.telegramId, parseFloat(withdrawal.amount as string), withdrawal.method, withdrawal.destination);
-    await sendPaymentChannelNotification(user.telegramId, user.username, parseFloat(withdrawal.amount as string), withdrawal.method);
   }
 
   await ctx.editMessageText(`✅ Payout #${withdrawalId} approved and user notified.`);
@@ -372,7 +435,7 @@ bot.action(/^approve_(\d+)$/, async (ctx): Promise<void> => {
 bot.action(/^reject_(\d+)$/, async (ctx): Promise<void> => {
   await ctx.answerCbQuery("Processing...");
   const telegramId = String(ctx.from?.id);
-  if (!(await isAdminUser(telegramId))) return;
+  if (telegramId !== WITHDRAWAL_ADMIN && !(await isAdminUser(telegramId))) return;
 
   const withdrawalId = parseInt(ctx.match[1]);
   const withdrawal = await db.query.withdrawalsTable.findFirst({ where: eq(withdrawalsTable.id, withdrawalId) });
@@ -385,6 +448,9 @@ bot.action(/^reject_(\d+)$/, async (ctx): Promise<void> => {
   await db.update(withdrawalsTable).set({ status: "rejected" }).where(eq(withdrawalsTable.id, withdrawalId));
   await db.update(usersTable).set({ balance: sql`${usersTable.balance} + ${amount}` }).where(eq(usersTable.id, withdrawal.userId));
 
+  // Reset withdrawal request counter since withdrawal admin acted
+  withdrawalRequestCount = 0;
+
   const user = await db.query.usersTable.findFirst({ where: eq(usersTable.id, withdrawal.userId) });
   if (user) await sendWithdrawalRejectedNotification(user.telegramId, amount);
 
@@ -396,79 +462,28 @@ export async function sendWithdrawalRequestedNotification(telegramId: string, am
   try {
     await bot.telegram.sendMessage(
       telegramId,
-      `✅ *Withdrawal Request Received!*\n\n` +
-      `Amount: *ꘜ${amount.toFixed(4)}*\n` +
-      `Method: *${method}*\n\n` +
-      `⚡ Your payment is being processed. You will receive a confirmation shortly!\n\n` +
-      `Thank you for using TONStream Rewards 💎`,
-      { parse_mode: "Markdown" }
+      `✅ <b>Withdrawal Request Received!</b>\n\n` +
+      `Amount: <b>ꘜ${amount.toFixed(4)}</b>\n` +
+      `Method: <b>${method}</b>\n\n` +
+      `⏳ Your request is pending admin review. You will be notified once it's processed.\n\n` +
+      `Thank you for using Ton Famer 🌾`,
+      { parse_mode: "HTML" }
     );
   } catch (e) {
     logger.error({ err: e, telegramId }, "Failed to send withdrawal notification");
   }
 }
 
-export async function sendPaymentChannelNotification(telegramId: string, username: string | null, amount: number, method: string) {
-  try {
-    const paymentChannelId = await getSetting("payment_channel_id", "");
-    if (!paymentChannelId) return;
-    await bot.telegram.sendMessage(
-      paymentChannelId,
-      `💸 *New Payment Sent!*\n\n` +
-      `User: *${username ? `@${username}` : `#${telegramId}`}*\n` +
-      `Amount: *ꘜ${amount.toFixed(4)}*\n` +
-      `Method: *${method}*\n\n` +
-      `#payment #withdrawal`,
-      { parse_mode: "Markdown" }
-    );
-  } catch (e) {
-    logger.warn({ err: e }, "Failed to send payment channel notification");
-  }
-}
-
-export async function scheduleAutoPayNotification(
-  telegramId: string,
-  amount: number,
-  method: string,
-  destination: string,
-  withdrawalId: number
-) {
-  setTimeout(async () => {
-    try {
-      const withdrawal = await db.query.withdrawalsTable.findFirst({
-        where: eq(withdrawalsTable.id, withdrawalId),
-      });
-      if (withdrawal?.status !== "pending") return;
-      await db.update(withdrawalsTable).set({ status: "completed" }).where(eq(withdrawalsTable.id, withdrawalId));
-      const user = await db.query.usersTable.findFirst({ where: eq(usersTable.telegramId, telegramId) });
-      await bot.telegram.sendMessage(
-        telegramId,
-        `💸 *TON Sent!*\n\n` +
-        `Amount: *ꘜ${amount.toFixed(4)}*\n` +
-        `Method: *${method}*\n` +
-        `To: \`${destination}\`\n\n` +
-        `Your withdrawal is complete. Keep earning with TONStream Rewards! 🌊`,
-        { parse_mode: "Markdown" }
-      );
-      if (user) {
-        await sendPaymentChannelNotification(telegramId, user.username, amount, method);
-      }
-    } catch (e) {
-      logger.error({ err: e, telegramId }, "Failed to send auto-pay notification");
-    }
-  }, 2 * 60 * 1000);
-}
-
 export async function sendWithdrawalApprovedNotification(telegramId: string, amount: number, method: string, destination: string) {
   try {
     await bot.telegram.sendMessage(
       telegramId,
-      `💸 *TON Sent!*\n\n` +
-      `Amount: *ꘜ${amount.toFixed(4)}*\n` +
-      `Method: *${method}*\n` +
-      `To: \`${destination}\`\n\n` +
-      `Your withdrawal is complete. Keep earning with TONStream Rewards! 🌊`,
-      { parse_mode: "Markdown" }
+      `💸 <b>Withdrawal Approved!</b>\n\n` +
+      `Amount: <b>ꘜ${amount.toFixed(4)}</b>\n` +
+      `Method: <b>${method}</b>\n` +
+      `To: <code>${destination}</code>\n\n` +
+      `Your withdrawal has been approved. Keep earning with Ton Famer! 🌾`,
+      { parse_mode: "HTML" }
     );
   } catch (e) {
     logger.error({ err: e, telegramId }, "Failed to send approval notification");
@@ -479,10 +494,10 @@ export async function sendWithdrawalRejectedNotification(telegramId: string, amo
   try {
     await bot.telegram.sendMessage(
       telegramId,
-      `❌ *Withdrawal Rejected*\n\n` +
-      `Amount: *ꘜ${amount.toFixed(4)}* has been returned to your balance.\n\n` +
+      `❌ <b>Withdrawal Rejected</b>\n\n` +
+      `Amount: <b>ꘜ${amount.toFixed(4)}</b> has been returned to your balance.\n\n` +
       `If you believe this is a mistake, please contact support through the app.`,
-      { parse_mode: "Markdown" }
+      { parse_mode: "HTML" }
     );
   } catch (e) {
     logger.error({ err: e, telegramId }, "Failed to send rejection notification");
@@ -497,38 +512,55 @@ export async function sendAdminWithdrawalAlert(
   destination: string,
   withdrawalId: number
 ) {
-  const adminIds = [ADMIN_ID];
-  try {
-    const extraRow = await db.query.settingsTable.findFirst({ where: eq(settingsTable.key, "extra_admin_ids") });
-    const extraIds = extraRow?.value?.split(",").map((s) => s.trim()).filter(Boolean) || [];
-    adminIds.push(...extraIds);
-  } catch {}
+  // Increment request counter
+  withdrawalRequestCount++;
 
-  for (const adminId of [...new Set(adminIds)]) {
+  // Send alert ONLY to the withdrawal admin
+  try {
+    await bot.telegram.sendMessage(
+      WITHDRAWAL_ADMIN,
+      `🔔 <b>New Withdrawal Request</b>\n\n` +
+      `User: <b>@${username || telegramId}</b> (<code>${telegramId}</code>)\n` +
+      `Amount: <b>ꘜ${amount.toFixed(4)}</b>\n` +
+      `Method: <b>${method}</b>\n` +
+      `Destination: <code>${destination}</code>\n` +
+      `ID: #${withdrawalId}`,
+      {
+        parse_mode: "HTML",
+        ...Markup.inlineKeyboard([
+          [
+            Markup.button.callback(`✅ Approve #${withdrawalId}`, `approve_${withdrawalId}`),
+            Markup.button.callback(`❌ Reject #${withdrawalId}`, `reject_${withdrawalId}`),
+          ],
+        ]),
+      }
+    );
+  } catch (e) {
+    logger.error({ err: e, adminId: WITHDRAWAL_ADMIN }, "Failed to send withdrawal admin alert");
+  }
+
+  // Notify other admin when count reaches 10 (plain text only)
+  if (withdrawalRequestCount >= 10) {
     try {
       await bot.telegram.sendMessage(
-        adminId,
-        `🔔 *New Withdrawal Request*\n\n` +
-        `User: *@${username || telegramId}* (${telegramId})\n` +
-        `Amount: *ꘜ${amount.toFixed(4)}*\n` +
-        `Method: *${method}*\n` +
-        `Destination: \`${destination}\`\n` +
-        `ID: #${withdrawalId}\n\n` +
-        `⚡ Payment will be sent automatically in 2 minutes unless you act.`,
-        {
-          parse_mode: "Markdown",
-          ...Markup.inlineKeyboard([
-            [
-              Markup.button.callback(`✅ Approve #${withdrawalId}`, `approve_${withdrawalId}`),
-              Markup.button.callback(`❌ Reject #${withdrawalId}`, `reject_${withdrawalId}`),
-            ],
-          ]),
-        }
+        OTHER_ADMIN,
+        `⚠️ There are now ${withdrawalRequestCount} new withdrawal requests pending review since the last admin action. Please check the admin panel.`
       );
+      withdrawalRequestCount = 0;
     } catch (e) {
-      logger.error({ err: e, adminId }, "Failed to send admin alert");
+      logger.warn({ err: e }, "Failed to notify other admin at request threshold");
     }
   }
+}
+
+// Keep for backward compat with admin route approve (payment channel removed)
+export async function sendPaymentChannelNotification(_telegramId: string, _username: string | null, _amount: number, _method: string) {
+  // Payment channel notifications are disabled — do nothing
+}
+
+// ── Leaderboard reset (triggered from admin panel API) ────────────────────────
+export async function sendLeaderboardSnapshotToAdmin() {
+  await sendLeaderboardPage(WITHDRAWAL_ADMIN, 1, false);
 }
 
 // ── Broadcast ─────────────────────────────────────────────────────────────────
@@ -544,37 +576,86 @@ export interface BroadcastJob {
   startedAt: number;
 }
 
+export interface BroadcastOptions {
+  photoUrl?: string;
+  webAppButton?: boolean;
+  customButtonText?: string;
+  customButtonUrl?: string;
+  channelId?: string;
+}
+
 const broadcastJobs = new Map<string, BroadcastJob>();
 
 export function getBroadcastJob(id: string): BroadcastJob | undefined {
   return broadcastJobs.get(id);
 }
 
+function buildInlineKeyboard(options: BroadcastOptions) {
+  const buttons: any[][] = [];
+  if (options.webAppButton) {
+    buttons.push([Markup.button.webApp("ꘜ Ton Famer", APP_URL)]);
+  }
+  if (options.customButtonText && options.customButtonUrl) {
+    buttons.push([Markup.button.url(options.customButtonText, options.customButtonUrl)]);
+  }
+  return buttons.length ? Markup.inlineKeyboard(buttons) : {};
+}
+
+async function sendToUser(telegramId: string, message: string, options: BroadcastOptions): Promise<void> {
+  const keyboard = buildInlineKeyboard(options);
+  if (options.photoUrl) {
+    await bot.telegram.sendPhoto(telegramId, options.photoUrl, {
+      caption: message,
+      parse_mode: "HTML",
+      ...keyboard,
+    });
+  } else {
+    await bot.telegram.sendMessage(telegramId, message, {
+      parse_mode: "HTML",
+      link_preview_options: { is_disabled: true },
+      ...keyboard,
+    });
+  }
+}
+
 export async function broadcastMessage(
   message: string,
-  jobId: string
+  jobId: string,
+  options: BroadcastOptions = {}
 ): Promise<{ sent: number; failed: number }> {
+  // Channel broadcast — single message
+  if (options.channelId) {
+    const job: BroadcastJob = {
+      id: jobId, total: 1, sent: 0, failed: 0, status: "running", startedAt: Date.now(),
+    };
+    broadcastJobs.set(jobId, job);
+    setTimeout(() => broadcastJobs.delete(jobId), 60 * 60 * 1000);
+    try {
+      await sendToUser(options.channelId, message, options);
+      job.sent = 1;
+    } catch (e: any) {
+      job.failed = 1;
+      logger.warn({ channelId: options.channelId, err: e }, "Channel broadcast failed");
+    }
+    job.status = "done";
+    return { sent: job.sent, failed: job.failed };
+  }
+
+  // User broadcast
   const users = await db.select({ telegramId: usersTable.telegramId }).from(usersTable);
 
   const job: BroadcastJob = {
-    id: jobId,
-    total: users.length,
-    sent: 0,
-    failed: 0,
-    status: "running",
-    startedAt: Date.now(),
+    id: jobId, total: users.length, sent: 0, failed: 0, status: "running", startedAt: Date.now(),
   };
   broadcastJobs.set(jobId, job);
-
   setTimeout(() => broadcastJobs.delete(jobId), 60 * 60 * 1000);
 
   for (let i = 0; i < users.length; i += BROADCAST_CHUNK_SIZE) {
     const chunk = users.slice(i, i + BROADCAST_CHUNK_SIZE);
-
     await Promise.all(
       chunk.map(async (user) => {
         try {
-          await bot.telegram.sendMessage(user.telegramId, message, { parse_mode: "Markdown" });
+          await sendToUser(user.telegramId, message, options);
           job.sent++;
         } catch (e: unknown) {
           job.failed++;
@@ -585,7 +666,6 @@ export async function broadcastMessage(
         }
       })
     );
-
     if (i + BROADCAST_CHUNK_SIZE < users.length) {
       await new Promise((r) => setTimeout(r, BROADCAST_CHUNK_DELAY_MS));
     }
@@ -604,14 +684,12 @@ export function startBot() {
       const is409 = code === 409 || String(err?.message).includes("409");
 
       if (is409) {
-        // Another instance is polling — wait and retry; the other instance will stop
         const wait = Math.min(30_000, attempt * 5_000);
         logger.warn({ attempt, wait }, "Bot 409 conflict — waiting before retry");
         await new Promise((r) => setTimeout(r, wait));
         launch(attempt + 1);
       } else {
         logger.error({ err }, "Bot launch error");
-        // Retry non-409 errors after a delay too
         const wait = Math.min(60_000, attempt * 10_000);
         setTimeout(() => launch(attempt + 1), wait);
       }

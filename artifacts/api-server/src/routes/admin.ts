@@ -9,9 +9,9 @@ import {
 import {
   sendWithdrawalApprovedNotification,
   sendWithdrawalRejectedNotification,
-  sendPaymentChannelNotification,
   broadcastMessage,
   getBroadcastJob,
+  sendLeaderboardSnapshotToAdmin,
   bot,
 } from "../bot";
 import { logger } from "../lib/logger";
@@ -20,7 +20,6 @@ import { randomUUID } from "crypto";
 const router = Router();
 const ADMIN_ID = process.env.ADMIN_TELEGRAM_ID!;
 
-// Parse extra admin IDs from env var (never fails)
 function envExtraAdminIds(): string[] {
   return (process.env.EXTRA_ADMIN_IDS || "")
     .split(",")
@@ -32,9 +31,7 @@ export async function isAdmin(id: string | number | undefined | null): Promise<b
   const sid = String(id ?? "").trim();
   if (!sid) return false;
   if (sid === ADMIN_ID) return true;
-  // Check env-var list first (always reliable)
   if (envExtraAdminIds().includes(sid)) return true;
-  // Also check DB setting (allows runtime updates via admin panel)
   try {
     const extraRow = await db.query.settingsTable.findFirst({ where: eq(settingsTable.key, "extra_admin_ids") });
     const extraIds = extraRow?.value?.split(",").map((s) => s.trim()).filter(Boolean) || [];
@@ -84,7 +81,6 @@ async function buildSettingsResponse() {
 }
 
 // ── Settings ──────────────────────────────────────────────────────────────────
-// Accept both PUT (legacy) and POST — Replit's static server blocks PUT in production
 async function handleAdminSettings(req: any, res: any) {
   const body = req.body as Record<string, any>;
   const adminTelegramId = body?.adminTelegramId;
@@ -121,7 +117,7 @@ async function handleAdminSettings(req: any, res: any) {
   return res.json(await buildSettingsResponse());
 }
 router.post("/admin/settings", handleAdminSettings);
-router.put("/admin/settings", handleAdminSettings);   // keep for backward compat
+router.put("/admin/settings", handleAdminSettings);
 
 // ── Withdrawals ───────────────────────────────────────────────────────────────
 router.get("/admin/withdrawals", async (req, res) => {
@@ -171,7 +167,6 @@ router.post("/admin/withdrawals/:id/approve", async (req, res) => {
   const user = await db.query.usersTable.findFirst({ where: eq(usersTable.id, withdrawal.userId) });
   if (user) {
     await sendWithdrawalApprovedNotification(user.telegramId, parseFloat(withdrawal.amount as string), withdrawal.method, withdrawal.destination);
-    await sendPaymentChannelNotification(user.telegramId, user.username, parseFloat(withdrawal.amount as string), withdrawal.method);
   }
 
   return res.json({ ok: true });
@@ -216,6 +211,16 @@ router.get("/admin/stats", async (req, res) => {
     pendingWithdrawals: parseFloat((pending.total as string) || "0"),
     activeTasks: Number(taskCount.count),
   });
+});
+
+// ── Leaderboard Reset ─────────────────────────────────────────────────────────
+router.post("/admin/leaderboard/reset", async (req, res) => {
+  const { adminTelegramId } = req.body as { adminTelegramId: string };
+  if (!(await isAdmin(adminTelegramId))) return res.status(403).json({ error: "Forbidden" });
+
+  sendLeaderboardSnapshotToAdmin().catch((e) => logger.error({ err: e }, "Leaderboard snapshot failed"));
+
+  return res.json({ ok: true, message: "Leaderboard snapshot is being sent to admin." });
 });
 
 // ── User Management ───────────────────────────────────────────────────────────
@@ -265,7 +270,6 @@ router.post("/admin/users/:id/ban", async (req, res) => {
   const userId = parseInt(req.params.id);
   const { adminTelegramId } = req.body as { adminTelegramId: string };
   if (!(await isAdmin(adminTelegramId))) return res.status(403).json({ error: "Forbidden" });
-
   await db.update(usersTable).set({ isBanned: true }).where(eq(usersTable.id, userId));
   return res.json({ ok: true });
 });
@@ -274,7 +278,6 @@ router.post("/admin/users/:id/unban", async (req, res) => {
   const userId = parseInt(req.params.id);
   const { adminTelegramId } = req.body as { adminTelegramId: string };
   if (!(await isAdmin(adminTelegramId))) return res.status(403).json({ error: "Forbidden" });
-
   await db.update(usersTable).set({ isBanned: false }).where(eq(usersTable.id, userId));
   return res.json({ ok: true });
 });
@@ -305,14 +308,13 @@ router.post("/admin/users/:id/contact", async (req, res) => {
   if (!user) return res.status(404).json({ error: "User not found" });
 
   try {
-    await bot.telegram.sendMessage(user.telegramId, message.trim(), { parse_mode: "Markdown" });
+    await bot.telegram.sendMessage(user.telegramId, message.trim(), { parse_mode: "HTML" });
     return res.json({ ok: true });
   } catch (e: any) {
     return res.status(500).json({ error: e.message || "Failed to send message" });
   }
 });
 
-// ── Skip Withdrawal Requirements ──────────────────────────────────────────────
 router.post("/admin/users/unlock-withdrawal", async (req, res) => {
   const { adminTelegramId, telegramId } = req.body as { adminTelegramId: string; telegramId: string };
   if (!(await isAdmin(adminTelegramId))) return res.status(403).json({ error: "Forbidden" });
@@ -356,10 +358,7 @@ router.get("/admin/gift-codes", async (req, res) => {
 
 router.post("/admin/gift-codes", async (req, res) => {
   const { adminTelegramId, code, amount, maxUses } = req.body as {
-    adminTelegramId: string;
-    code: string;
-    amount: number;
-    maxUses: number;
+    adminTelegramId: string; code: string; amount: number; maxUses: number;
   };
   if (!(await isAdmin(adminTelegramId))) return res.status(403).json({ error: "Forbidden" });
   if (!code?.trim()) return res.status(400).json({ error: "code is required" });
@@ -384,20 +383,37 @@ router.delete("/admin/gift-codes/:id", async (req, res) => {
   const codeId = parseInt(req.params.id);
   const { adminTelegramId } = req.body as { adminTelegramId: string };
   if (!(await isAdmin(adminTelegramId))) return res.status(403).json({ error: "Forbidden" });
-
   await db.update(giftCodesTable).set({ isActive: false }).where(eq(giftCodesTable.id, codeId));
   return res.json({ ok: true });
 });
 
 // ── Broadcast ─────────────────────────────────────────────────────────────────
 router.post("/admin/broadcast", async (req, res) => {
-  const { adminTelegramId, message } = req.body as { adminTelegramId: string; message: string };
+  const {
+    adminTelegramId, message, photoUrl, webAppButton,
+    customButtonText, customButtonUrl, channelId,
+  } = req.body as {
+    adminTelegramId: string;
+    message: string;
+    photoUrl?: string;
+    webAppButton?: boolean;
+    customButtonText?: string;
+    customButtonUrl?: string;
+    channelId?: string;
+  };
+
   if (!(await isAdmin(adminTelegramId))) return res.status(403).json({ error: "Forbidden" });
   if (!message?.trim()) return res.status(400).json({ error: "Message is required" });
 
   const jobId = randomUUID();
 
-  broadcastMessage(message.trim(), jobId).then((result) => {
+  broadcastMessage(message.trim(), jobId, {
+    photoUrl: photoUrl?.trim() || undefined,
+    webAppButton: !!webAppButton,
+    customButtonText: customButtonText?.trim() || undefined,
+    customButtonUrl: customButtonUrl?.trim() || undefined,
+    channelId: channelId?.trim() || undefined,
+  }).then((result) => {
     logger.info({ result, jobId }, "Broadcast completed");
   }).catch(() => {});
 

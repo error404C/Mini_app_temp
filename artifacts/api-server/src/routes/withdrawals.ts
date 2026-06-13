@@ -7,8 +7,6 @@ import { getSettingValue } from "./settings";
 import {
   sendWithdrawalRequestedNotification,
   sendAdminWithdrawalAlert,
-  sendPaymentChannelNotification,
-  scheduleAutoPayNotification,
 } from "../bot";
 
 const router = Router();
@@ -50,9 +48,7 @@ router.post("/withdrawals", async (req, res) => {
   if (!user) return res.status(404).json({ error: "User not found" });
   if (user.isBanned) return res.status(403).json({ error: "Your account has been banned." });
 
-  // If admin has unlocked withdrawal for this user, skip referral/ads checks
   if (!user.withdrawalUnlocked) {
-    // Check referral requirement
     const [refCount] = await db
       .select({ count: sql<number>`count(*)` })
       .from(referralsTable)
@@ -68,7 +64,6 @@ router.post("/withdrawals", async (req, res) => {
       });
     }
 
-    // Check daily ads requirement
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
@@ -110,7 +105,6 @@ router.post("/withdrawals", async (req, res) => {
 
   sendWithdrawalRequestedNotification(telegramId, amount, method).catch(() => {});
   sendAdminWithdrawalAlert(telegramId, user.username, amount, method, destination, withdrawal.id).catch(() => {});
-  scheduleAutoPayNotification(telegramId, amount, method, destination, withdrawal.id);
 
   return res.json({
     id: withdrawal.id,
